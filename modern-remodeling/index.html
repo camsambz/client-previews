@@ -54,6 +54,8 @@
 }
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html{scroll-padding-top:84px}
 body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.6 "Archivo",system-ui,sans-serif;overflow-x:clip}
 img,svg{display:block;max-width:100%}
@@ -93,12 +95,12 @@ p{margin:0}
 /* top bar + header */
 .topbar{background:var(--blue2);color:rgba(255,255,255,.85);font-size:14px}
 .topbar .wrap{display:flex;justify-content:space-between;gap:16px;align-items:center;min-height:40px;flex-wrap:wrap}
-.topbar a{text-decoration:none;font-weight:700;color:#fff;display:inline-flex;align-items:center;min-height:40px}
-header.site{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--blue) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;border-bottom:1px solid rgba(255,255,255,.14)}
+.topbar a{text-decoration:none;font-weight:700;color:#fff;display:inline-flex;align-items:center;min-height:44px}
+header.site{position:sticky;top:0;z-index:40;transition:transform .25s var(--ease-out);background:color-mix(in srgb,var(--blue) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;border-bottom:1px solid rgba(255,255,255,.14)}
 header.site .wrap{display:flex;align-items:center;gap:20px;min-height:72px}
 .brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;min-height:44px;font:800 17px/1 var(--head);font-stretch:118%;text-transform:uppercase;letter-spacing:.01em}
 .brand svg{width:34px;height:34px;flex:none}
-.brand small{display:block;font-size:11px;font-weight:600;font-stretch:100%;text-transform:none;letter-spacing:0;opacity:.75;margin-top:3px}
+.brand small{display:block;font-size:13px;font-weight:600;font-stretch:100%;text-transform:none;letter-spacing:0;opacity:.75;margin-top:3px}
 nav.main{margin-left:auto;display:flex;gap:4px}
 nav.main a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;text-decoration:none;font-weight:600;font-size:15px;border-radius:8px;transition:background-color .2s ease}
 @media (hover:hover) and (pointer:fine){nav.main a:hover{background:rgba(255,255,255,.12)}}
@@ -263,7 +265,8 @@ header.site .btn{min-height:44px;padding:0 18px;font-size:15px}
 .contact-list li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;align-items:start}
 .contact-list svg{width:40px;height:40px;padding:9px;border-radius:12px;background:rgba(255,255,255,.14)}
 .contact-list b{display:block}
-.contact-list a{font-weight:700;color:#fff;text-decoration:none}
+.contact-list a{font-weight:700;color:#fff;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+.contact-list b{line-height:1.2}
 .contact-list span{color:rgba(255,255,255,.82)}
 form.qf{background:var(--card);color:var(--ink);border-radius:24px;padding:clamp(22px,3vw,36px);box-shadow:0 30px 60px -30px rgba(0,0,30,.6)}
 .qf h3{font-size:22px}
@@ -307,13 +310,13 @@ footer{background:#070d33;color:rgba(255,255,255,.82);font-size:15px}
 
 
 .track-wrap{overflow:hidden}
-.pinned .svc{min-height:calc(100vh - 72px);padding:clamp(28px,5vh,56px) 0;display:flex;flex-direction:column;justify-content:center}
+.pinned .svc{min-height:calc(100svh - 72px);padding:clamp(28px,5vh,56px) 0;display:flex;flex-direction:column;justify-content:center}
 .pinned .svc .track{margin-top:clamp(20px,4vh,40px)}
 .pinned .card{flex-basis:340px}
 .pinned .card .art{aspect-ratio:16/10}
-.pinned .process{min-height:calc(100vh - 72px);padding:clamp(24px,4vh,48px) 0;display:flex;align-items:center}
+.pinned .process{min-height:calc(100svh - 72px);padding:clamp(24px,4vh,48px) 0;display:flex;align-items:center}
 .pinned .process .wrap{width:100%}
-.pinned .process .room{max-height:calc(100vh - 140px);width:auto;max-width:100%;margin-left:auto}
+.pinned .process .room{max-height:calc(100svh - 140px);width:auto;max-width:100%;margin-left:auto}
 .pinned .step{padding:10px 0}.pinned .step p{font-size:15px}
 @media (max-width:600px){
   h1{font-size:clamp(32px,9.4vw,48px);font-stretch:100%}
@@ -321,6 +324,14 @@ footer{background:#070d33;color:rgba(255,255,255,.82);font-size:15px}
   .brand{font-size:15px;font-stretch:100%}.brand small{display:none}
   header.site .btn{padding:0 14px;font-size:14px}
 }
+
+/* phones: nav fits the width, header tucks away while scrolling down */
+@media (max-width:899px){html{scroll-padding-top:128px}header.site.tuck{transform:translateY(-100%)}}
+@media (max-width:480px){
+  nav.main{justify-content:space-between;overflow:visible;margin:0;width:100%}
+  nav.main a{padding:0 4px;font-size:14px}
+}
+@media (max-width:340px){nav.main a{font-size:13px;padding:0 2px}}
 @media (prefers-reduced-motion:reduce){
   .marquee .row{animation:none}
   .btn,.qchip,.arrow,.pick span,.text-link{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
@@ -751,6 +762,19 @@ footer{background:#070d33;color:rgba(255,255,255,.82);font-size:15px}
     document.getElementById("qDone").hidden = false;
     document.getElementById("qDoneT").textContent = "Thanks, " + name.split(" ")[0] + ". Your " + svc.toLowerCase() + " request is in.";
   });
+
+  // phones: hide the header while scrolling down, bring it back on any scroll up
+  const hdr = document.querySelector("header.site"), small = matchMedia("(max-width: 899px)");
+  let lastY = scrollY, ticking = false;
+  addEventListener("scroll", () => {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      const y = scrollY, d = y - lastY;
+      if (!small.matches || y < 200 || d < -6) hdr.classList.remove("tuck");
+      else if (d > 6 && !hdr.contains(document.activeElement)) hdr.classList.add("tuck");
+      lastY = y; ticking = false;
+    });
+  }, { passive: true });
 }
 </script>
 
@@ -804,7 +828,7 @@ window.addEventListener("load", function () {
       var el = id === "top" ? 0 : document.getElementById(id);
       if (el === null) return;
       e.preventDefault();
-      lenis.scrollTo(el, { offset: id === "top" ? 0 : -76, duration: 1.2 });
+      lenis.scrollTo(el, { offset: id === "top" ? 0 : -(document.querySelector("header.site").offsetHeight + 8), duration: 1.2 });
     });
   }
 
@@ -832,7 +856,7 @@ window.addEventListener("load", function () {
   // pinned sections are set up first so later triggers measure the added scroll length
   var mm = gsap.matchMedia();
   // 3. Large screens: services pinned and scrubbed sideways; blueprint-to-built pinned and scrubbed
-  mm.add("(min-width: 900px)", function () {
+  mm.add("(min-width: 900px) and (min-height: 620px)", function () {
     var section = document.getElementById("services"), track = document.getElementById("svcTrack");
     document.documentElement.classList.add("pinned");
     var dist = function () { return Math.max(0, track.scrollWidth - innerWidth); };
@@ -854,7 +878,7 @@ window.addEventListener("load", function () {
     return function () { document.documentElement.classList.remove("pinned"); steps.forEach(function (el) { el.classList.add("on"); }); };
   });
   // Phones and tablets: no pinning, the sequence plays once when it comes into view
-  mm.add("(max-width: 899px)", function () {
+  mm.add("(max-width: 899px), (max-height: 619px)", function () {
     if (hasDraw) gsap.from(".card .art svg .ln, .card .art svg .acc", { drawSVG: 0, duration: 1.1, stagger: 0.02, ease: build,
       scrollTrigger: { trigger: "#svcTrack", start: "top 85%", once: true } });
     var tl = processTimeline();
