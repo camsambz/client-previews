@@ -1487,6 +1487,8 @@ function resizeCanvas(){
 /* ================= Camera ================= */
 var SUN_EL = .20;
 function defFov(){return (window.innerWidth/window.innerHeight < .8 ? 86 : 68)*DEG}
+/* the heaven hub opens fully zoomed out, so the whole plaza and its places are in view */
+function hubFov(){return 96*DEG}
 function gatePitch(fov){var f=1/Math.tan(fov/2);return Math.atan((.71-.5)/f)}
 var cam = {yaw:0, pitch:gatePitch(defFov()), fov:defFov(), x:0, z:0, h:EYE};
 var vel = {y:0,p:0};
@@ -2030,8 +2032,8 @@ function closeRoom(noFly){
   panel.classList.remove('open');panel.setAttribute('aria-hidden','true');
   $('#tour').classList.remove('panel-open');
   if(noFly!==true){
-    if(isFlat()) flyTo(cam.yaw,cam.pitch*.7,defFov(),1.4);
-    else flyTo(r.yaw,.02,defFov(),1.3);
+    if(isFlat()) flyTo(cam.yaw,cam.pitch*.7,hubFov(),1.4);
+    else flyTo(r.yaw,.02,hubFov(),1.3);
   }
   if(!gl&&noFly!==true) openMenu();
 }
@@ -2041,9 +2043,9 @@ function goSector(gi){
   if(had) closeRoom(true);
   hideTip();idle=0;
   var yaw=GROUPS[gi].yaw*DEG;
-  if(isFlat()||reduce){tween=null;cam.x=0;cam.z=0;cam.h=EYE;flyTo(yaw,-.06,defFov(),1.5);return}
-  if(!had&&Math.hypot(cam.x,cam.z)<4){flyTo(yaw,-.04,defFov(),1.5);return}
-  startWalk({x:0,z:0,yaw:yaw,pitch:-.04,fov:defFov()},null);
+  if(isFlat()||reduce){tween=null;cam.x=0;cam.z=0;cam.h=EYE;flyTo(yaw,-.06,hubFov(),1.5);return}
+  if(!had&&Math.hypot(cam.x,cam.z)<4){flyTo(yaw,-.04,hubFov(),1.5);return}
+  startWalk({x:0,z:0,yaw:yaw,pitch:-.04,fov:hubFov()},null);
 }
 
 $('#p-close').addEventListener('click',closeRoom);
@@ -2064,8 +2066,8 @@ function enter(){
     tour.classList.add('active');
     mode='tour';
     cam.x=0;cam.z=0;
-    if(isFlat()){cam.h=EYE;cam.yaw=0;cam.pitch=gatePitch(defFov());cam.fov=38*DEG;flyTo(0,-.1,defFov(),3.6)}
-    else{cam.h=reduce?EYE:58;cam.yaw=0;cam.pitch=reduce?-.05:-.62;cam.fov=52*DEG;flyTo(0,-.05,defFov(),reduce?1:4.6,EYE)}
+    if(isFlat()){cam.h=EYE;cam.yaw=0;cam.pitch=gatePitch(defFov());cam.fov=38*DEG;flyTo(0,-.1,hubFov(),3.6)}
+    else{cam.h=reduce?EYE:58;cam.yaw=0;cam.pitch=reduce?-.05:-.62;cam.fov=52*DEG;flyTo(0,-.05,hubFov(),reduce?1:4.6,EYE)}
     speedTarget=.03;glowTarget=0;
     requestAnimationFrame(function(){tour.classList.add('in');flash.classList.add('slow');flash.classList.remove('on')});
     $('#tip').classList.remove('gone');
@@ -2193,7 +2195,7 @@ function frame(now){
 window.addEventListener('resize',function(){
   resizeCanvas();
   if(mode==='gate'&&!entering){cam.fov=defFov();cam.pitch=gatePitch(cam.fov)}
-  else if(mode==='tour'&&!tween&&currentId<0){cam.fov=defFov()}
+  else if(mode==='tour'&&!tween&&currentId<0){cam.fov=hubFov()}
 });
 resizeCanvas();
 requestAnimationFrame(frame);
