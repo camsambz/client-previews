@@ -130,6 +130,29 @@ a{color:inherit}
 }
 #scene.opening .inscription,#scene.opening .hint,#scene.opening .landing-brand,#scene.opening .preview-note,#scene.opening .scrim,#scene.opening #motes{opacity:0;transition:opacity .6s ease}
 #scene.opening{pointer-events:none}
+
+/* ---- Video landing (Blender render) ---- */
+.gv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#cdd2e6;pointer-events:none;
+  transform:translate3d(calc(var(--px,0) * -.6%),calc(var(--py,0) * -.5%),0) scale(1.05);
+  animation:gvbreath 26s ease-in-out infinite alternate}
+@keyframes gvbreath{from{scale:1}to{scale:1.035}}
+.gate-v{left:50%;top:calc(50% + var(--vw,100vw) * .02);width:calc(var(--vw,100vw) * .25);height:calc(var(--vw,100vw) * .29);
+  transform:translate(-50%,-50%);border-radius:46% 46% 3% 3% / 15% 15% 2% 2%}
+@media (max-aspect-ratio:1/1){
+  .gv{transform:translate3d(calc(var(--px,0) * -.6%),calc(var(--py,0) * -.5%),0) scale(1.32)}
+  .gate-v{width:calc(var(--vw,100vw) * .33);height:calc(var(--vw,100vw) * .38);top:calc(50% + var(--vw,100vw) * .026)}
+}
+#scene:not(.novideo) .photo{visibility:hidden}
+#scene:not(.novideo) .backdrop{display:none}
+#scene:not(.novideo) #motes{opacity:.4}
+#scene.novideo .gv,#scene.novideo .gate-v,#scene.novideo .skip{display:none}
+.skip{position:absolute;right:22px;bottom:18px;z-index:3;padding:9px 20px;border:1px solid rgba(255,255,255,.75);border-radius:999px;
+  background:rgba(23,34,79,.38);color:#fff;font-size:15px;letter-spacing:.04em;text-shadow:0 1px 8px rgba(23,28,70,.6);
+  opacity:0;pointer-events:none;transition:opacity .6s ease .9s;-webkit-tap-highlight-color:transparent}
+#scene.playing .skip{opacity:1;pointer-events:auto}
+#scene.playing .gv{animation-play-state:paused}
+#scene.playing .inscription,#scene.playing .hint,#scene.playing .landing-brand,#scene.playing .preview-note,#scene.playing .scrim,#scene.playing #motes{opacity:0;transition:opacity .6s ease}
+#scene.playing .gate-v{pointer-events:none}
 #flash{
   position:fixed;inset:0;z-index:50;pointer-events:none;opacity:0;
   background:radial-gradient(circle at 50% 52%, #fff 0, #fff6df 60%, #ffe9b8 100%);
@@ -400,13 +423,16 @@ a{color:inherit}
   <div class="backdrop" aria-hidden="true"></div>
   <div class="photo" id="photo">
     <div class="kb">
-      <img class="photo-img" src="gates.jpg" alt="Ornate white and gold gates standing open in a sea of sunlit clouds" decoding="async" fetchpriority="high" draggable="false">
+      <img class="photo-img" src="gates.jpg" alt="Ornate white and gold gates standing open in a sea of sunlit clouds" decoding="async" fetchpriority="low" draggable="false">
       <span class="glow glow-sun"></span>
       <span class="glow glow-gate"></span>
-      <button class="gate" id="gate" type="button" aria-label="Enter through Heaven's Gates"><span class="gate-aura"></span></button>
+      <button class="gate" id="gate-old" type="button" aria-label="Enter through Heaven's Gates"><span class="gate-aura"></span></button>
     </div>
     <span class="bloom"></span>
   </div>
+  <video class="gv" id="gv" muted playsinline preload="auto" poster="gates_poster.jpg" tabindex="-1" aria-hidden="true" disablepictureinpicture disableremoteplayback></video>
+  <button class="gate gate-v" id="gate" type="button" aria-label="Enter through Heaven's Gates"><span class="gate-aura"></span></button>
+  <button class="skip" id="skip" type="button">Skip</button>
   <canvas id="motes" aria-hidden="true"></canvas>
   <div class="scrim"></div>
   <div class="landing-brand"><b>The Way</b><span>Upper Room Coastal Ministries</span></div>
@@ -2163,26 +2189,75 @@ $('#p-next').addEventListener('click',function(){openRoom((currentId+1)%ROOMS.le
 
 /* ================= Gate -> tour -> gate ================= */
 var scene=$('#scene'), tour=$('#tour'), flash=$('#flash'), entering=false;
+function toTour(){
+  ensureArt();
+  scene.style.display='none';
+  tour.classList.add('active');
+  mode='tour';
+  cam.x=0;cam.z=0;
+  if(isFlat()){cam.h=EYE;cam.yaw=0;cam.pitch=gatePitch(defFov());cam.fov=38*DEG;flyTo(0,-.1,hubFov(),3.6)}
+  else{cam.h=reduce?EYE:58;cam.yaw=0;cam.pitch=reduce?-.05:-.62;cam.fov=52*DEG;flyTo(0,-.05,hubFov(),reduce?1:4.6,EYE)}
+  speedTarget=.03;glowTarget=0;
+  requestAnimationFrame(function(){tour.classList.add('in');flash.classList.add('slow');flash.classList.remove('on')});
+  $('#tip').classList.remove('gone');
+  entering=false;
+  if(!gl) openMenu();
+}
+/* The landing is a Blender render: first frame is the poster, a click plays the fly-through
+   (ending in white) and the menu fades in out of that white. Falls back to the photo. */
+var gv=$('#gv'), skipBtn=$('#skip'), gvOK=false, gvFail=false;
+function sizeGate(){
+  var w=scene.clientWidth||window.innerWidth, h=scene.clientHeight||window.innerHeight;
+  scene.style.setProperty('--vw',Math.max(w,h*1.7778).toFixed(0)+'px');
+}
+sizeGate();window.addEventListener('resize',sizeGate);
+(function(){
+  if(!gv||!gv.canPlayType) return;
+  var saver=navigator.connection&&navigator.connection.saveData;
+  if(reduce||saver) return;
+  var ext=gv.canPlayType('video/mp4; codecs="avc1.42E01E"')?'mp4':(gv.canPlayType('video/webm; codecs="vp9"')?'webm':'');
+  if(!ext) return;
+  gv.muted=true;
+  gv.addEventListener('error',function(){gvFail=true;scene.classList.add('novideo')});
+  gv.src='heavens_gates'+(window.innerWidth<=820?'_sm':'')+'.'+ext;
+  gvOK=true;
+})();
+function playGateVideo(){
+  var finished=false, timer=null;
+  function finish(){
+    if(finished) return; finished=true; clearTimeout(timer);
+    speedTarget=1.5; glowTarget=1;
+    flash.classList.remove('slow');flash.classList.add('on');
+    setTimeout(toTour, 1000);
+  }
+  function bail(){
+    if(finished) return; finished=true; clearTimeout(timer);
+    try{gv.pause()}catch(e){}
+    gvFail=true; scene.classList.remove('playing'); scene.classList.add('novideo');
+    entering=false; enter();
+  }
+  var p;
+  try{gv.currentTime=0;p=gv.play()}catch(e){bail();return true}
+  if(p&&p.catch) p.catch(bail);
+  scene.classList.add('playing');
+  var dur=(isFinite(gv.duration)&&gv.duration>3)?gv.duration:10;
+  gv.addEventListener('timeupdate',function tu(){
+    if(gv.currentTime>=dur-1){gv.removeEventListener('timeupdate',tu);finish()}
+  });
+  gv.addEventListener('ended',finish,{once:true});
+  gv.addEventListener('error',bail,{once:true});
+  skipBtn.addEventListener('click',finish,{once:true});
+  timer=setTimeout(finish,(dur+3)*1000);
+  return true;
+}
 function enter(){
   if(entering||mode!=='gate') return;
   entering=true;
+  if(gvOK&&!gvFail&&playGateVideo()) return;
   scene.classList.add('opening');
   speedTarget=1.5; glowTarget=1;
   setTimeout(function(){flash.classList.remove('slow');flash.classList.add('on')}, reduce?0:1750);
-  setTimeout(function(){
-    ensureArt();
-    scene.style.display='none';
-    tour.classList.add('active');
-    mode='tour';
-    cam.x=0;cam.z=0;
-    if(isFlat()){cam.h=EYE;cam.yaw=0;cam.pitch=gatePitch(defFov());cam.fov=38*DEG;flyTo(0,-.1,hubFov(),3.6)}
-    else{cam.h=reduce?EYE:58;cam.yaw=0;cam.pitch=reduce?-.05:-.62;cam.fov=52*DEG;flyTo(0,-.05,hubFov(),reduce?1:4.6,EYE)}
-    speedTarget=.03;glowTarget=0;
-    requestAnimationFrame(function(){tour.classList.add('in');flash.classList.add('slow');flash.classList.remove('on')});
-    $('#tip').classList.remove('gone');
-    entering=false;
-    if(!gl) openMenu();
-  }, reduce?500:2750);
+  setTimeout(toTour, reduce?500:2750);
 }
 function leave(){
   if(mode!=='tour'||entering) return;
@@ -2192,14 +2267,14 @@ function leave(){
   flash.classList.remove('slow');flash.classList.add('on');
   setTimeout(function(){
     tour.classList.remove('active','in','panel-open');
-    scene.classList.remove('opening');scene.style.display='';
+    scene.classList.remove('opening','playing');scene.style.display='';try{gv.pause();gv.currentTime=0}catch(e){}
     mode='gate';tween=null;cam.x=0;cam.z=0;cam.h=EYE;
     cam.yaw=0;cam.fov=defFov();cam.pitch=gatePitch(cam.fov);
     flash.classList.add('slow');flash.classList.remove('on');
     entering=false;
   }, reduce?500:1100);
 }
-$('#gate').addEventListener('click',enter);
+$('#gate').addEventListener('click',enter);$('#gate-old').addEventListener('click',enter);
 /* ================= Landing motion: pointer parallax + drifting dust ================= */
 var px=0,py=0,tx=0,ty=0,lastPx=9,lastPy=9;
 window.addEventListener('pointermove',function(e){
