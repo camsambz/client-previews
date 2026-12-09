@@ -2205,7 +2205,7 @@ function toTour(){
 }
 /* The landing is a Blender render: first frame is the poster, a click plays the fly-through
    (ending in white) and the menu fades in out of that white. Falls back to the photo. */
-var gv=$('#gv'), skipBtn=$('#skip'), gvOK=false, gvFail=false;
+var gv=$('#gv'), skipBtn=$('#skip'), gvOK=false, gvFail=false, GV_RATE=1.4; /* play the fly-through a bit quicker than rendered */
 function sizeGate(){
   var w=scene.clientWidth||window.innerWidth, h=scene.clientHeight||window.innerHeight;
   scene.style.setProperty('--vw',Math.max(w,h*1.7778).toFixed(0)+'px');
@@ -2237,7 +2237,7 @@ function playGateVideo(){
     entering=false; enter();
   }
   var p;
-  try{gv.currentTime=0;p=gv.play()}catch(e){bail();return true}
+  try{gv.currentTime=0;gv.defaultPlaybackRate=GV_RATE;gv.playbackRate=GV_RATE;p=gv.play()}catch(e){bail();return true}
   if(p&&p.catch) p.catch(bail);
   scene.classList.add('playing');
   var dur=(isFinite(gv.duration)&&gv.duration>3)?gv.duration:10;
@@ -2247,7 +2247,7 @@ function playGateVideo(){
   gv.addEventListener('ended',finish,{once:true});
   gv.addEventListener('error',bail,{once:true});
   skipBtn.addEventListener('click',finish,{once:true});
-  timer=setTimeout(finish,(dur+3)*1000);
+  timer=setTimeout(finish,(dur/GV_RATE+3)*1000);
   return true;
 }
 function enter(){
