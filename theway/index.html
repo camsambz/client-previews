@@ -2259,8 +2259,8 @@ $('#p-next').addEventListener('click',function(){openRoom((currentId+1)%ROOMS.le
    G cloud-motion weight, B gold) and keeps the buildings still. The angels were lifted out of the photographs and fly
    over them (hub/angels.png). Places are buttons laid over the photo. No WebGL2 or no photos: the 3D hub below runs instead. */
 var PH=(function(){
-  var IMW=1288, IMH=724, BASE='hub/', RING=IMW*4, SH=150, ZMIN=1.06;
-  var HZ=[437,420,460,438];
+  var IMW=1288, IMH=724, BASE='hub/', RING=IMW*4, SH=60, HW=260, ZMIN=1.06, VT=18, VB=22;
+  var HZ=[437,420,460,438], HM=438;
   /* pin = [page id, zone x0,y0,x1,y1 on the 1288x724 photo, marker x,y] */
   var V=[
     [['welcome',538,228,696,444,617,470],['beliefs',846,160,986,446,916,470],['about',1174,198,1288,466,1196,490]],
@@ -2288,13 +2288,9 @@ var PH=(function(){
   function ease(k){return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2}
   function sstep(a,b,x){x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
   /* ex: how far below the photograph the view may slide (a phone's bottom sheet hides it) */
-  function clampY(c,ex){var s=bs()*c.z;c.fy=clamp(c.fy,c.ay/s,IMH+(ex||0)-(H-c.ay)/s)}
-  /* where the photographs' horizons are bent so they meet at the seams */
-  function dyJS(vi,u){
-    var h=HZ[vi],hl=HZ[(vi+3)%4],hr=HZ[(vi+1)%4];
-    var tl=1-sstep(0,IMW*.5,u),tr=sstep(IMW*.5,IMW,u);
-    return (hl-h)*.5*tl+(hr-h)*.5*tr;
-  }
+  function clampY(c,ex){var s=bs()*c.z;c.fy=clamp(c.fy,VT+c.ay/s,IMH-VB+(ex||0)-(H-c.ay)/s)}
+  /* each photograph is lifted or dropped as a whole so all four horizons sit on the same row: nothing is bent, so cornices and floor lines stay level */
+  function dyJS(vi,u){return HM-HZ[vi]}
 
   /* ---------- GL ---------- */
   var VS='#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}';
@@ -2304,7 +2300,7 @@ var PH=(function(){
   'uniform vec4 uL;           /* x = ring position under the anchor, y = focus row, z = device px per photo px, w = unwrapped index of slot 0 */\n'+
   'out vec4 o;\n'+
   'const vec2 IM=vec2(1288.,724.);\n'+
-  'const float SH=150.,SN=70.;\n'+
+  'const float SH=60.,SN=26.,HM=438.,HW=260.;\n'+
   'const float HZ[4]=float[4](437.,420.,460.,438.);\n'+
   'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
   'vec2 flow(vec2 uv,float t){\n'+
@@ -2314,11 +2310,7 @@ var PH=(function(){
   '  float c1=cos(t*.40),s1=sin(t*.40),c2=cos(t*.66),s2=sin(t*.66);\n'+
   '  return (a.xy*c1+a.zw*s1)*2.6+(b.xy*c2+b.zw*s2)*1.3+vec2(sin(t*.21),.35*cos(t*.17))*.35;\n'+
   '}\n'+
-  'float dyv(int vi,float u){\n'+
-  '  float h=HZ[vi],hl=HZ[(vi+3)&3],hr=HZ[(vi+1)&3];\n'+
-  '  float tl=1.-smoothstep(0.,IM.x*.5,u),tr=smoothstep(IM.x*.5,IM.x,u);\n'+
-  '  return (hl-h)*.5*tl+(hr-h)*.5*tr;\n'+
-  '}\n'+
+  'float dyv(int vi,float u){return HM-HZ[vi];}\n'+
   'vec3 vsample(sampler2D im,sampler2D ax,int vi,float u,float Y,float lod){\n'+
   '  float dy=dyv(vi,u);\n'+
   '  float hz=(HZ[vi]+dy)/IM.y;\n'+
@@ -2348,6 +2340,8 @@ var PH=(function(){
   '  if(s==1) return vsample(uI1,uA1,vi,u,Y,lod);\n'+
   '  return vsample(uI2,uA2,vi,u,Y,lod);\n'+
   '}\n'+
+  '/* how far apart the two photographs are in broad colour where they meet, row by row */\n'+
+  'vec3 edgeDelta(int k,float Y){return slotCol(k+1,3.,Y,7.5)-slotCol(k,IM.x-3.,Y,7.5);}\n'+
   'void main(){\n'+
   '  vec2 f=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);\n'+
   '  float X=uL.x+(f.x-uO.x)/uL.z, Y=uL.y+(f.y-uO.y)/uL.z;\n'+
@@ -2358,7 +2352,12 @@ var PH=(function(){
   '  if(u<SH&&s>0){sl=s-1;d=u;}\n'+
   '  else if(u>IM.x-SH&&s<2){sl=s;d=u-IM.x;}\n'+
   '  vec3 c;\n'+
-  '  if(sl<0){c=slotCol(s,u,Y,0.);}\n'+
+  '  if(sl<0){\n'+
+  '    c=slotCol(s,u,Y,0.);\n'+
+  '    /* ease each photograph toward its neighbour near the join so the sky does not step in brightness */\n'+
+  '    if(s>0&&u<HW) c-=edgeDelta(s-1,Y)*.5*(1.-smoothstep(0.,HW,u));\n'+
+  '    else if(s<2&&u>IM.x-HW) c+=edgeDelta(s,Y)*.5*(1.-smoothstep(0.,HW,IM.x-u));\n'+
+  '  }\n'+
   '  else{\n'+
   '    /* where two photographs meet, a bank of cloud rolls through: the broad colours of the two melt together over a wide stretch, the fine detail of one gives way to the other along a billowing edge */\n'+
   '    float q=d/SH,aq=abs(q);\n'+
@@ -2369,9 +2368,11 @@ var PH=(function(){
   '    float lodN=4.6*fn*fn;\n'+
   '    float ul=IM.x-abs(d),ur=abs(d);\n'+
   '    vec3 lowL=slotCol(sl,ul,Y,5.),lowR=slotCol(sl+1,ur,Y,5.);\n'+
+  '    vec3 hD=edgeDelta(sl,Y)*.5*(1.-smoothstep(0.,HW,abs(d)));\n'+
   '    vec3 dtL=slotCol(sl,ul,Y,lodN)-lowL,dtR=slotCol(sl+1,ur,Y,lodN)-lowR;\n'+
+  '    lowL+=hD;lowR-=hD;\n'+
   '    c=mix(lowL,lowR,wl)+mix(dtL,dtR,wh);\n'+
-  '    float hz=.30*pow(clamp(1.-abs(d)/(SH*.62),0.,1.),1.6);\n'+
+  '    float hz=.07*pow(clamp(1.-abs(d)/(SH*.5),0.,1.),1.6);\n'+
   '    c=mix(c,mix((lowL+lowR)*.5,vec3(1.,.972,.93),.5),hz);\n'+
   '  }\n'+
   '  c=mix(c,vec3(1.,.972,.93),uWhite);\n'+
@@ -2465,7 +2466,7 @@ var PH=(function(){
   }
   /* keep the photographs the camera can see (and the one it is heading for) in memory */
   function manage(){
-    var s=sc(),xl=pc.cx-pc.ax/s-SH,xr=pc.cx+(W-pc.ax)/s+SH;
+    var s=sc(),xl=pc.cx-pc.ax/s-HW,xr=pc.cx+(W-pc.ax)/s+HW;
     var a=Math.floor(xl/IMW),b=Math.floor(xr/IMW),req={},v,key='';
     for(v=a;v<=b;v++){req[mod(v,N)]=1}
     var dir=(vel+driftV>6||(gotoOn&&wrapD(tg.cx-pc.cx)>0))?1:((vel+driftV<-6||(gotoOn&&wrapD(tg.cx-pc.cx)<0))?-1:0);
@@ -2723,7 +2724,7 @@ var PH=(function(){
   }
   function bind(unit,tex){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex)}
   function draw(){
-    var s=sc(),xl=pc.cx-pc.ax/s-SH;
+    var s=sc(),xl=pc.cx-pc.ax/s-HW;
     v0u=Math.floor(xl/IMW);
     var fb=null,k,vi;
     for(k=0;k<N;k++){if(st[k]&&st[k].ok){fb=st[k];if(k===cur)break}}
