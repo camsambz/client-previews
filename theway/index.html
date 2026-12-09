@@ -2207,7 +2207,8 @@ function toTour(){
 }
 /* The landing is a Blender render: first frame is the poster, a click plays the fly-through
    (ending in white) and the menu fades in out of that white. Falls back to the photo. */
-var gv=$('#gv'), gf=$('#gf'), skipBtn=$('#skip'), gvOK=false, gvFail=false, GV_RATE=1.15; /* gv = looping idle clouds, gf = the flight; GV_RATE speeds the flight up a touch */
+var gv=$('#gv'), gf=$('#gf'), skipBtn=$('#skip'), gvOK=false, gvFail=false, gvSfx='', GV_RATE=1.15; /* gv = looping idle clouds, gf = the flight; GV_RATE speeds the flight up a touch */
+function ensureFly(){ if(gf&&!gf.getAttribute('src')){gf.src='gates_fly'+gvSfx+'.mp4';try{gf.load()}catch(e){}} }
 function sizeGate(){
   var w=scene.clientWidth||window.innerWidth, h=scene.clientHeight||window.innerHeight;
   scene.style.setProperty('--vw',Math.max(w,h*1.7778).toFixed(0)+'px');
@@ -2219,11 +2220,14 @@ sizeGate();window.addEventListener('resize',sizeGate);
   if(reduce||saver) return;
   if(!gv.canPlayType('video/mp4; codecs="avc1.42E01E"')) return;
   gv.muted=true; gf.muted=true;
-  var sm=(window.innerWidth<=820)?'_sm':'';
+  /* pick the sharpest clip the screen can use: portrait crop for phones, 1440p for big or Retina screens, else 1080p */
+  var dpr=window.devicePixelRatio||1, portrait=window.innerHeight>window.innerWidth;
+  gvSfx=portrait?'_p':(window.innerWidth*dpr>=2300?'_hd':'');
   gv.addEventListener('error',function(){gvFail=true;scene.classList.add('novideo')});
-  gv.src='gates_idle'+sm+'.mp4';
-  gf.src='gates_fly'+sm+'.mp4';
+  gv.src='gates_idle'+gvSfx+'.mp4';
   var ip=gv.play(); if(ip&&ip.catch) ip.catch(function(){});
+  gv.addEventListener('canplaythrough',ensureFly,{once:true});   /* fetch the flight clip once the idle loop is running */
+  setTimeout(ensureFly,3000);
   gvOK=true;
 })();
 function playGateVideo(){
@@ -2245,6 +2249,7 @@ function playGateVideo(){
     setTimeout(function(){try{gv.pause()}catch(e){}},800);   /* idle clouds hold still once the flight has faded in */
   }
   var p;
+  ensureFly();
   try{gf.currentTime=0;gf.defaultPlaybackRate=GV_RATE;gf.playbackRate=GV_RATE;p=gf.play()}catch(e){bail();return true}
   if(p&&p.then) p.then(go,bail); else go();
   var dur=(isFinite(gf.duration)&&gf.duration>3)?gf.duration:7;
