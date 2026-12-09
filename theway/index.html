@@ -2300,7 +2300,7 @@ var PH=(function(){
   'uniform vec4 uL;           /* x = ring position under the anchor, y = focus row, z = device px per photo px, w = unwrapped index of slot 0 */\n'+
   'out vec4 o;\n'+
   'const vec2 IM=vec2(1288.,724.);\n'+
-  'const float SH=60.,SN=26.,HM=438.,HW=260.;\n'+
+  'const float SH=60.,SN=26.,HM=438.,HW=260.,FW=190.;\n'+
   'const float HZ[4]=float[4](437.,420.,460.,438.);\n'+
   'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
   'vec2 flow(vec2 uv,float t){\n'+
@@ -2319,7 +2319,7 @@ var PH=(function(){
   '  vec2 q=uv+uPar*(a.r-.2)*vec2(.014,.008)*uMot;\n'+
   '  float g=a.g*uMot;\n'+
   '  float sp=.55+.9*smoothstep(0.,hz,uv.y);\n'+
-  '  vec2 d=flow(uv,uT)*vec2(1.,.6)*11.*sp*g/IM;\n'+
+  '  vec2 d=flow(uv,uT)*vec2(1.,.6)*8.*sp*g/IM;\n'+
   '  float inv=exp2(lod)/uL.z;\n'+
   '  vec3 col=textureGrad(im,q+d,vec2(inv/IM.x,0.),vec2(0.,inv/IM.y)).rgb;\n'+
   '  /* low mist sliding along the horizon */\n'+
@@ -2374,6 +2374,23 @@ var PH=(function(){
   '    c=mix(lowL,lowR,wl)+mix(dtL,dtR,wh);\n'+
   '    float hz=.07*pow(clamp(1.-abs(d)/(SH*.5),0.,1.),1.6);\n'+
   '    c=mix(c,mix((lowL+lowR)*.5,vec3(1.,.972,.93),.5),hz);\n'+
+  '  }\n'+
+  '  /* a low bank of mist drifts over the floor where two photographs meet, so the walkways and platforms that stop at the join sink into cloud like the rest of the floor */\n'+
+  '  float dj=1e4; vec3 mc=c;\n'+
+  '  if(s>0&&u<FW) {dj=u;} else if(s<2&&u>IM.x-FW) {dj=IM.x-u;}\n'+
+  '  if(dj<FW){\n'+
+  '    float yy=Y-HM;\n'+
+  '    vec2 mp=vec2(X*.0085+uT*.005,Y*.013);\n'+
+  '    float n1=textureLod(uNz,mp+vec2(.2,.6),0.).x,n2=textureLod(uNz,mp*2.3+vec2(.7,.1)-vec2(uT*.008,0.),0.).y,n3=textureLod(uNz,mp*5.+vec2(.3,.8),0.).z;\n'+
+  '    float nb=n1*.62+n2*.38+n3*0.;\n'+
+  '    float vert=smoothstep(26.,100.,yy+(nb-.5)*80.);\n'+
+  '    float wid=1.-smoothstep(FW*.18,FW,dj+(nb-.5)*FW*.8);\n'+
+  '    float dens=smoothstep(.12,.88,wid*1.25+(nb-.5)*.8)*vert;\n'+
+  '    vec3 base=slotCol(s,u,Y,6.5);\n'+
+  '    if(s>0&&u<HW) base-=edgeDelta(s-1,Y)*.5*(1.-smoothstep(0.,HW,u));\n'+
+  '    else if(s<2&&u>IM.x-HW) base+=edgeDelta(s,Y)*.5*(1.-smoothstep(0.,HW,IM.x-u));\n'+
+  '    vec3 cl=mix(base,vec3(1.,.972,.93),.34)*(.90+.18*nb);\n'+
+  '    c=mix(c,cl,dens*.92);\n'+
   '  }\n'+
   '  c=mix(c,vec3(1.,.972,.93),uWhite);\n'+
   '  c+=(h21(gl_FragCoord.xy+fract(uT))-.5)/255.;\n'+
