@@ -131,16 +131,17 @@ a{color:inherit}
 #scene.opening .inscription,#scene.opening .hint,#scene.opening .landing-brand,#scene.opening .preview-note,#scene.opening .scrim,#scene.opening #motes{opacity:0;transition:opacity .6s ease}
 #scene.opening{pointer-events:none}
 
-/* ---- Video landing (Blender render) ---- */
+/* ---- Video landing: AI flight clip (gf) over a drifting-cloud idle loop (gv) ---- */
 .gv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#cdd2e6;pointer-events:none;
   transform:translate3d(calc(var(--px,0) * -.6%),calc(var(--py,0) * -.5%),0) scale(1.05);
   animation:gvbreath 26s ease-in-out infinite alternate}
 @keyframes gvbreath{from{scale:1}to{scale:1.035}}
-.gate-v{left:50%;top:calc(50% + var(--vw,100vw) * .02);width:calc(var(--vw,100vw) * .25);height:calc(var(--vw,100vw) * .29);
-  transform:translate(-50%,-50%);border-radius:46% 46% 3% 3% / 15% 15% 2% 2%}
+.gf{opacity:0;transition:opacity .5s ease}
+#scene.playing .gf{opacity:1}
+.gate-v{left:49.4%;top:calc(50% - var(--vw,100vw) * .02);width:calc(var(--vw,100vw) * .38);height:calc(var(--vw,100vw) * .45);
+  transform:translate(-50%,-50%);border-radius:12% 12% 4% 4% / 9% 9% 3% 3%}
 @media (max-aspect-ratio:1/1){
-  .gv{transform:translate3d(calc(var(--px,0) * -.6%),calc(var(--py,0) * -.5%),0) scale(1.32)}
-  .gate-v{width:calc(var(--vw,100vw) * .33);height:calc(var(--vw,100vw) * .38);top:calc(50% + var(--vw,100vw) * .026)}
+  .gate-v{width:calc(var(--vw,100vw) * .26)}
 }
 #scene:not(.novideo) .photo{visibility:hidden}
 #scene:not(.novideo) .backdrop{display:none}
@@ -430,7 +431,8 @@ a{color:inherit}
     </div>
     <span class="bloom"></span>
   </div>
-  <video class="gv" id="gv" muted playsinline preload="auto" poster="gates_poster.jpg" tabindex="-1" aria-hidden="true" disablepictureinpicture disableremoteplayback></video>
+  <video class="gv" id="gv" muted loop autoplay playsinline preload="auto" poster="gates_poster.jpg" tabindex="-1" aria-hidden="true" disablepictureinpicture disableremoteplayback></video>
+  <video class="gv gf" id="gf" muted playsinline preload="auto" tabindex="-1" aria-hidden="true" disablepictureinpicture disableremoteplayback></video>
   <button class="gate gate-v" id="gate" type="button" aria-label="Enter through Heaven's Gates"><span class="gate-aura"></span></button>
   <button class="skip" id="skip" type="button">Skip</button>
   <canvas id="motes" aria-hidden="true"></canvas>
@@ -2205,21 +2207,23 @@ function toTour(){
 }
 /* The landing is a Blender render: first frame is the poster, a click plays the fly-through
    (ending in white) and the menu fades in out of that white. Falls back to the photo. */
-var gv=$('#gv'), skipBtn=$('#skip'), gvOK=false, gvFail=false, GV_RATE=1.4; /* play the fly-through a bit quicker than rendered */
+var gv=$('#gv'), gf=$('#gf'), skipBtn=$('#skip'), gvOK=false, gvFail=false, GV_RATE=1.15; /* gv = looping idle clouds, gf = the flight; GV_RATE speeds the flight up a touch */
 function sizeGate(){
   var w=scene.clientWidth||window.innerWidth, h=scene.clientHeight||window.innerHeight;
   scene.style.setProperty('--vw',Math.max(w,h*1.7778).toFixed(0)+'px');
 }
 sizeGate();window.addEventListener('resize',sizeGate);
 (function(){
-  if(!gv||!gv.canPlayType) return;
+  if(!gv||!gf||!gv.canPlayType) return;
   var saver=navigator.connection&&navigator.connection.saveData;
   if(reduce||saver) return;
-  var ext=gv.canPlayType('video/mp4; codecs="avc1.42E01E"')?'mp4':(gv.canPlayType('video/webm; codecs="vp9"')?'webm':'');
-  if(!ext) return;
-  gv.muted=true;
+  if(!gv.canPlayType('video/mp4; codecs="avc1.42E01E"')) return;
+  gv.muted=true; gf.muted=true;
+  var sm=(window.innerWidth<=820)?'_sm':'';
   gv.addEventListener('error',function(){gvFail=true;scene.classList.add('novideo')});
-  gv.src='heavens_gates'+(window.innerWidth<=820?'_sm':'')+'.'+ext;
+  gv.src='gates_idle'+sm+'.mp4';
+  gf.src='gates_fly'+sm+'.mp4';
+  var ip=gv.play(); if(ip&&ip.catch) ip.catch(function(){});
   gvOK=true;
 })();
 function playGateVideo(){
@@ -2232,22 +2236,25 @@ function playGateVideo(){
   }
   function bail(){
     if(finished) return; finished=true; clearTimeout(timer);
-    try{gv.pause()}catch(e){}
+    try{gf.pause()}catch(e){}
     gvFail=true; scene.classList.remove('playing'); scene.classList.add('novideo');
     entering=false; enter();
   }
+  function go(){
+    scene.classList.add('playing');
+    setTimeout(function(){try{gv.pause()}catch(e){}},800);   /* idle clouds hold still once the flight has faded in */
+  }
   var p;
-  try{gv.currentTime=0;gv.defaultPlaybackRate=GV_RATE;gv.playbackRate=GV_RATE;p=gv.play()}catch(e){bail();return true}
-  if(p&&p.catch) p.catch(bail);
-  scene.classList.add('playing');
-  var dur=(isFinite(gv.duration)&&gv.duration>3)?gv.duration:10;
-  gv.addEventListener('timeupdate',function tu(){
-    if(gv.currentTime>=dur-1){gv.removeEventListener('timeupdate',tu);finish()}
+  try{gf.currentTime=0;gf.defaultPlaybackRate=GV_RATE;gf.playbackRate=GV_RATE;p=gf.play()}catch(e){bail();return true}
+  if(p&&p.then) p.then(go,bail); else go();
+  var dur=(isFinite(gf.duration)&&gf.duration>3)?gf.duration:7;
+  gf.addEventListener('timeupdate',function tu(){
+    if(gf.currentTime>=dur-1){gf.removeEventListener('timeupdate',tu);finish()}
   });
-  gv.addEventListener('ended',finish,{once:true});
-  gv.addEventListener('error',bail,{once:true});
+  gf.addEventListener('ended',finish,{once:true});
+  gf.addEventListener('error',bail,{once:true});
   skipBtn.addEventListener('click',finish,{once:true});
-  timer=setTimeout(finish,(dur/GV_RATE+3)*1000);
+  timer=setTimeout(finish,(dur/GV_RATE+4)*1000);
   return true;
 }
 function enter(){
@@ -2267,7 +2274,7 @@ function leave(){
   flash.classList.remove('slow');flash.classList.add('on');
   setTimeout(function(){
     tour.classList.remove('active','in','panel-open');
-    scene.classList.remove('opening','playing');scene.style.display='';try{gv.pause();gv.currentTime=0}catch(e){}
+    scene.classList.remove('opening','playing');scene.style.display='';try{gf.pause();gf.currentTime=0;var rp=gv.play();if(rp&&rp.catch)rp.catch(function(){})}catch(e){}
     mode='gate';tween=null;cam.x=0;cam.z=0;cam.h=EYE;
     cam.yaw=0;cam.fov=defFov();cam.pitch=gatePitch(cam.fov);
     flash.classList.add('slow');flash.classList.remove('on');
