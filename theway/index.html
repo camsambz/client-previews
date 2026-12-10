@@ -2288,9 +2288,10 @@ var PH=(function(){
   var V=PINS.map(function(g){return g.map(function(q){var x=sx(q[1]);return [q[0],x-q[2],q[3],x+q[2],q[4],x,q[5]]})});
   /* angels lifted out of the photographs: vi = which photograph, x,y,w,h = where it hung (photo px), s* = place on the atlas, px,py = body centre / shoulder */
   var ATL=[{"id":"A0","vi":0,"X0":354.5,"dy":1,"x":313.5,"y":24.0,"w":146.5,"h":146.5,"sx":0,"sy":0,"sw":293,"sh":293,"px":83.9,"py":44.6},{"id":"A1","vi":0,"X0":503.2,"dy":1,"x":466.5,"y":110.0,"w":96.5,"h":146.5,"sx":295,"sy":0,"sw":193,"sh":293,"px":47.2,"py":43.1},{"id":"C0","vi":3,"X0":4328,"dy":0,"x":265.0,"y":128.5,"w":105.5,"h":137.5,"sx":490,"sy":0,"sw":211,"sh":275,"px":66.2,"py":34.8},{"id":"D0","vi":2,"X0":3555.2,"dy":-22,"x":893.5,"y":0.0,"w":157.0,"h":148.0,"sx":703,"sy":0,"sw":314,"sh":296,"px":72.5,"py":42.8},{"id":"D1","vi":2,"X0":3763,"dy":-22,"x":1094.5,"y":46.5,"w":110.5,"h":129.0,"sx":1019,"sy":0,"sw":221,"sh":258,"px":64.9,"py":43.4},{"id":"D2","vi":2,"X0":2626.2,"dy":-22,"x":129.5,"y":57.0,"w":130.0,"h":116.0,"sx":1242,"sy":0,"sw":260,"sh":232,"px":71.0,"py":34.6}];
+  ATL=ATL.filter(function(a){return a.id!=='D2'});
   var spawnT=0,N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
   var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
-  var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,atlasTried=false;
+  var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,wingC=null,bodyC=null,atlasTried=false;
   var cur=0,T=0,camK=3.4,dirty=true,tok=0,gotoOn=false,gotoView=-1;
   var pc={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0,pt:0,dk:0}, tg={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0,pt:0,dk:0};   /* dk: how far down a walkway the viewer has walked, in eye heights */
   var vel=0,idle=0,driftV=0,par={x:0,y:0,tx:0},ptr={x:0,y:0,has:false};
@@ -2685,7 +2686,19 @@ var PH=(function(){
   function idle_(fn){if(window.requestIdleCallback)requestIdleCallback(fn,{timeout:2500});else setTimeout(fn,600)}
   function loadAtlas(){
     if(atlasTried) return;atlasTried=true;
-    loadImg(BASE+'angels.png').then(function(im){atlasImg=im;dirty=true}).catch(function(){});
+    /* the wings and the rest of each angel are kept as two layers so only the wings flap */
+    loadImg(BASE+'angels.png?v=2').then(function(im){
+      atlasImg=im;dirty=true;
+      loadImg(BASE+'angels_w.png?v=2').then(function(mk){
+        try{
+          var aw=im.naturalWidth||im.width,ah=im.naturalHeight||im.height,c1=document.createElement('canvas'),c2=document.createElement('canvas'),x1,x2;
+          c1.width=c2.width=aw;c1.height=c2.height=ah;x1=c1.getContext('2d');x2=c2.getContext('2d');
+          x1.drawImage(im,0,0);x1.globalCompositeOperation='destination-in';x1.drawImage(mk,0,0);
+          x2.drawImage(im,0,0);x2.globalCompositeOperation='destination-out';x2.drawImage(mk,0,0);
+          wingC=c1;bodyC=c2;
+        }catch(e){wingC=bodyC=null}
+      }).catch(function(){});
+    }).catch(function(){});
   }
   /* keep the photographs the camera can see (and the one it is heading for) in memory */
   function manage(){
@@ -2823,19 +2836,20 @@ var PH=(function(){
         var wd=E[n2+1]-E[n2];if(wd<1)continue;
         var xm=(n2+.5)*SL-pxn,axm=Math.abs(xm)/2,wm=sstep(11,50,axm),tm=th*wm;
         var rise=axm*Math.sin(tm)*2;
-        oct.drawImage(atlasImg,a.sx+n2*SL,a.sy,Math.min(SL,a.sw-n2*SL),a.sh,E[n2],m0-rise+bob*2*(1-wm*.4),wd,a.sh);
+        oct.drawImage(wingC||atlasImg,a.sx+n2*SL,a.sy,Math.min(SL,a.sw-n2*SL),a.sh,E[n2],m0-rise+bob*2*(1-wm*.4),wd,a.sh);
       }
+      if(bodyC) oct.drawImage(bodyC,a.sx,a.sy,a.sw,a.sh,m0,m0+bob*2,a.sw,a.sh);
       var kf=kk/2;
       ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
       /* the sprites are thin and pale, so against bright cloud they would vanish: a faint cool shadow under each, and the body drawn a second time, make them read as figures */
       var o2=g.o2;
       if(!o2){o2=g.o2=document.createElement('canvas');o2.width=oc.width;o2.height=oc.height;g.o2x=o2.getContext('2d')}
       var x2=g.o2x;x2.globalCompositeOperation='source-over';x2.clearRect(0,0,o2.width,o2.height);x2.drawImage(oc,0,0);
-      x2.globalCompositeOperation='source-in';x2.fillStyle='rgb(104,118,156)';x2.fillRect(0,0,o2.width,o2.height);
+      x2.globalCompositeOperation='source-in';x2.fillStyle='rgb(122,134,170)';x2.fillRect(0,0,o2.width,o2.height);
       var ga=ctx.globalAlpha;
-      ctx.globalAlpha=ga*.34;ctx.drawImage(o2,(-pxn-m0)*kf+2.2*kk,(-pyn-m0)*kf+3.2*kk,oc.width*kf,oc.height*kf);
+      ctx.globalAlpha=ga*.22;ctx.drawImage(o2,(-pxn-m0)*kf+2.2*kk,(-pyn-m0)*kf+3.2*kk,oc.width*kf,oc.height*kf);
       ctx.globalAlpha=ga;ctx.drawImage(oc,(-pxn-m0)*kf,(-pyn-m0)*kf,oc.width*kf,oc.height*kf);
-      ctx.globalAlpha=ga*.55;ctx.drawImage(oc,(-pxn-m0)*kf,(-pyn-m0)*kf,oc.width*kf,oc.height*kf);
+      ctx.globalAlpha=ga*.45;ctx.drawImage(oc,(-pxn-m0)*kf,(-pyn-m0)*kf,oc.width*kf,oc.height*kf);
       ctx.globalAlpha=ga;
       ctx.restore();
     }
