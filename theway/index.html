@@ -2298,7 +2298,7 @@ var PH=(function(){
   var uz=ZMIN,zA=null,zoomIn=null,zoomOut=null,pts={},pinch={on:false,d0:1,z0:1,X:0,Y:0};
   var acc=0,nfr=0,pre=0,retrying=false;
   /* flights between views, and the speed blur that goes with them */
-  var fl=null,arr=0,pp=null,bprog=null,BU={},fbo=null,fbT=null,fbW=0,fbH=0,SHUT=.10,SHUTU=.04,mbSh=.04,mbWa=0;
+  var fl=null,arr=0,pp=null,bprog=null,BU={},fbo=null,fbT=null,fbW=0,fbH=0,SHUT=.10,SHUTU=.016,mbSh=.016,mbWa=0;
   var BL={on:false,k:0,x:0,y:0,mx:1,str:0,wa:0,ax:0,ay:0,hz:0,cf:0},mbS={k:0,x:0,y:0,d:0};
 
   /* ---------- helpers ---------- */
@@ -3148,7 +3148,7 @@ var PH=(function(){
   /* how far, and which way, each pixel moved since the last frame: where the same bit of the picture was is a straight-line function of where it is now. It smears whenever the camera moves: lightly while you look around, much more in a walk. */
   function motionBlur(dt){
     var s=sc(),flt=!!fl||arr>0,w=$c.width,h=$c.height;
-    mbSh+=((flt?SHUT:SHUTU)-mbSh)*(1-Math.exp(-dt*8));
+    mbSh+=((flt?SHUT:SHUTU)-mbSh)*(1-Math.exp(-dt*(flt?14:6)));
     var wA=(fl&&fl.walk)?fl.mbA:0;
     mbWa+=(wA-mbWa)*(1-Math.exp(-dt*(wA>mbWa?10:6)));if(mbWa<.004&&wA===0)mbWa=0;
     if(pp&&bprog&&!reduce&&dt>.002){
@@ -3166,8 +3166,8 @@ var PH=(function(){
     }
     var hz=(pc.ay+(HM-pc.fy)*s)*DPR,ys=Math.max(h-hz,0),cf=(Math.abs(pc.pt)<.05)?mbS.d/(s*DPR*FP*Math.max(1-pc.dk/RB,.3)):0;
     var mf=Math.abs(cf)*ys*ys,mw=mbWa*.23*.5*Math.hypot(w,h),mtot=Math.max(mx,mf,mw);
-    BL.on=!!bprog&&mtot>1.5;BL.k=mbS.k;BL.x=vx;BL.y=vy;BL.wa=mbWa;BL.ax=pc.ax*DPR;BL.ay=pc.ay*DPR;BL.hz=hz;BL.cf=cf;
-    BL.mx=(.05+.17*clamp((mbSh-SHUTU)/(SHUT-SHUTU),0,1))*w;
+    BL.on=!!bprog&&mtot>(flt?1.5:2.5);BL.k=mbS.k;BL.x=vx;BL.y=vy;BL.wa=mbWa;BL.ax=pc.ax*DPR;BL.ay=pc.ay*DPR;BL.hz=hz;BL.cf=cf;
+    BL.mx=(.022+.198*clamp((mbSh-SHUTU)/(SHUT-SHUTU),0,1))*w;
     BL.str=clamp(Math.max(mtot/(.09*w),mbWa*.9),0,1);
     if(pp===null)pp={cx:0,fy:0,s:1,ax:0,ay:0,pt:0,dk:0};
     pp.cx=pc.cx;pp.fy=pc.fy;pp.s=s;pp.ax=pc.ax;pp.ay=pc.ay;pp.pt=pc.pt;pp.dk=pc.dk;
