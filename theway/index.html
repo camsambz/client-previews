@@ -2273,10 +2273,10 @@ $('#p-next').addEventListener('click',function(){openRoom((currentId+1)%ROOMS.le
    G cloud-motion weight, B gold) and keeps the buildings still. The angels were lifted out of the photographs and fly
    over them (hub/angels.png). Places are buttons laid over the photo. No WebGL2 or no photos: the 3D hub below runs instead. */
 var PH=(function(){
-  var IMW=1288, IMH=724, BASE='hub/', RING=IMW*4, NSP=19, HW=260, ZMIN=1.06, ZLO=.74, ZHI=2.6, VT=18, VB=22, PU=.30, PTM=1.45;
-  var HM=438, FP=819.99, SPS=RING/NSP, SX0=.752*FP;
+  var IMW=1571, IMH=724, BASE='hub/', RING=IMW*4, NSP=19, HW=260, ZMIN=1.06, ZLO=.74, ZHI=2.6, VT=18, VB=22, PU=.30, PTM=1.45;
+  var HM=438, FP=RING/(Math.PI*2), SPS=RING/NSP, SX0=.752*FP, CV=.78;   /* CV: how far the view bends round the ring (0 = a flat panorama, 1 = a plain wide-angle camera) */
   /* where the four areas begin and end around the ring (the old photograph joins) and where each one is centred */
-  var GB=[1250.0,2646.8,3987.6,5088.7], GC=[888,1948,3317,4538];
+  var KR=RING/5152, GB=[1250.0,2646.8,3987.6,5088.7].map(function(x){return x*KR}), GC=[888,1948,3317,4538].map(function(x){return x*KR});
   function sx(i){return SX0+i*SPS}
   /* pin = [page id, zone x0,y0,x1,y1 on the ring (photo px), marker x,y]. Each place is the building at the end of one walkway: [id, walkway number, half width, top, bottom, marker row] */
   var PINS=[
@@ -2287,7 +2287,7 @@ var PH=(function(){
   ];
   var V=PINS.map(function(g){return g.map(function(q){var x=sx(q[1]);return [q[0],x-q[2],q[3],x+q[2],q[4],x,q[5]]})});
   /* angels lifted out of the photographs: vi = which photograph, x,y,w,h = where it hung (photo px), s* = place on the atlas, px,py = body centre / shoulder */
-  var ATL=[{"id":"A0","vi":0,"X0":354.5,"dy":1,"x":313.5,"y":24.0,"w":146.5,"h":146.5,"sx":0,"sy":0,"sw":293,"sh":293,"px":83.9,"py":44.6},{"id":"A1","vi":0,"X0":503.2,"dy":1,"x":466.5,"y":110.0,"w":96.5,"h":146.5,"sx":295,"sy":0,"sw":193,"sh":293,"px":47.2,"py":43.1},{"id":"C0","vi":3,"X0":4328,"dy":0,"x":265.0,"y":128.5,"w":105.5,"h":137.5,"sx":490,"sy":0,"sw":211,"sh":275,"px":66.2,"py":34.8},{"id":"D0","vi":2,"X0":3555.2,"dy":-22,"x":893.5,"y":0.0,"w":157.0,"h":148.0,"sx":703,"sy":0,"sw":314,"sh":296,"px":72.5,"py":42.8},{"id":"D1","vi":2,"X0":3763,"dy":-22,"x":1094.5,"y":46.5,"w":110.5,"h":129.0,"sx":1019,"sy":0,"sw":221,"sh":258,"px":64.9,"py":43.4},{"id":"D2","vi":2,"X0":2626.2,"dy":-22,"x":129.5,"y":57.0,"w":130.0,"h":116.0,"sx":1242,"sy":0,"sw":260,"sh":232,"px":71.0,"py":34.6}];
+  var ATL=[{"id":"A0","vi":0,"X0":430.4,"dy":1,"x":313.5,"y":24.0,"w":146.5,"h":146.5,"sx":0,"sy":0,"sw":293,"sh":293,"px":83.9,"py":44.6},{"id":"A1","vi":0,"X0":638.7,"dy":1,"x":466.5,"y":110.0,"w":96.5,"h":146.5,"sx":295,"sy":0,"sw":193,"sh":293,"px":47.2,"py":43.1},{"id":"C0","vi":3,"X0":5297.6,"dy":0,"x":265.0,"y":128.5,"w":105.5,"h":137.5,"sx":490,"sy":0,"sw":211,"sh":275,"px":66.2,"py":34.8},{"id":"D0","vi":2,"X0":4346.0,"dy":-22,"x":893.5,"y":0.0,"w":157.0,"h":148.0,"sx":703,"sy":0,"sw":314,"sh":296,"px":72.5,"py":42.8},{"id":"D1","vi":2,"X0":4613.4,"dy":-22,"x":1094.5,"y":46.5,"w":110.5,"h":129.0,"sx":1019,"sy":0,"sw":221,"sh":258,"px":64.9,"py":43.4},{"id":"D2","vi":2,"X0":3178.7,"dy":-22,"x":129.5,"y":57.0,"w":130.0,"h":116.0,"sx":1242,"sy":0,"sw":260,"sh":232,"px":71.0,"py":34.6}];
   ATL=ATL.filter(function(a){return a.id!=='D2'});
   var spawnT=0,N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
   var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
@@ -2329,10 +2329,10 @@ var PH=(function(){
   'uniform vec3 uWk;         /* the walk: xy = where on the ground the viewer has got to (in eye heights), z = how far off the buildings at the end of the walkway stand */\n'+
   'uniform vec4 uL;           /* x = ring position under the anchor, y = focus row, z = device px per photo px, w = unwrapped index of slot 0 */\n'+
   'out vec4 o;\n'+
-  'const vec2 IM=vec2(1288.,724.);\n'+
+  'const vec2 IM=vec2('+IMW+'.,724.);\n'+
   'const float HM=438.,NSP=19.;\n'+
   '/* the floor is generated, not photographed: one round platform around the viewer, 19 walkways at equal angles (one per building), rings, and cloud between */\n'+
-  'const float TAU=6.2831853,FP=819.99,RINGW=5152.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.014,TL=1.1;\n'+
+  'const float CV='+CV.toFixed(3)+',TAU=6.2831853,FP='+FP.toFixed(3)+',RINGW='+RING+'.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.014,TL=1.1;\n'+
   '/* the gold cross inlaid in the platform (units: the height of the eye): long arm along the first walkway, cross bar a little ahead of the viewer */\n'+
   'const float THC=1.08269,CAW=.206,CAZ=.412,CAL=2.147,CBW=1.206,CBZ=.912,CBT=.206,CLW=.017;\n'+
   'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
@@ -2509,14 +2509,14 @@ var PH=(function(){
   '  vec2 sp=f-uO;\n'+
   '  float X=uL.x+sp.x/uL.z, Y=uL.y+sp.y/uL.z;\n'+
   '#ifdef FLOOR\n'+
-  '  /* tilting past the photograph: the picture slides as before, then the view turns into a true perspective one of the ground, so the platform is seen from above */\n'+
-  '  if(abs(uPt)>.0005){\n'+
+  '  /* the view is a real, wide camera standing in the middle of the ring: verticals stay upright, the horizon stays level, and everything else bends the way it does round a circle (rings on the floor curve round you, walkways fan out from your feet). Tilting past the photograph turns it fully into a true perspective one of the ground, so the platform is seen from above */\n'+
+  '  {\n'+
   '    float p0=atan((uL.y-HM)/FP),pit=clamp(p0+uPt,-1.2,1.47);\n'+
-  '    float fyE=HM+FP*tan(pit),F=FP*uL.z,cp=cos(pit),sn=sin(pit);\n'+
-  '    vec3 d=vec3(sp.x,sp.y*cp+F*sn,F*cp-sp.y*sn);\n'+
+  '    float w=smoothstep(.12,.6,uPt),be=CV+(1.-CV)*w;\n'+
+  '    float fyE=HM+FP*tan(pit),F=FP*uL.z,pe=p0*(1.-w),P=pit-pe,cp=cos(P),sn=sin(P),d0y=sp.y+F*tan(pe);\n'+
+  '    vec3 d=vec3(sp.x,d0y*cp+F*sn,F*cp-d0y*sn);\n'+
   '    vec2 Rp=vec2(uL.x+FP*atan(d.x,d.z),HM+FP*d.y/max(length(d.xz),1e-3));\n'+
-  '    float w=smoothstep(.12,.6,uPt);\n'+
-  '    X=mix(X,Rp.x,w);Y=mix(fyE+sp.y/uL.z,Rp.y,w);\n'+
+  '    X=mix(X,Rp.x,be);Y=mix(fyE+sp.y/uL.z,Rp.y,be);\n'+
   '  }\n'+
   '#endif\n'+
   '  float rel=floor(X/IM.x)-uL.w;\n'+
@@ -2534,11 +2534,13 @@ var PH=(function(){
   '  float drr=abs(dot(gx,er))+abs(dot(gy,er)),dth=(abs(dot(gx,et))+abs(dot(gy,et)))/rw;\n'+
   '  vec2 Q=vec2(G.x*cos(THC)-G.y*sin(THC),G.y*cos(THC)+G.x*sin(THC));\n'+
   '  vec2 fq=max(abs(dFdx(Q))+abs(dFdy(Q)),vec2(1e-5));\n'+
-  '  if(Y>HM-2.) mk=maskAt(s,u,Y);\n'+
+  '  if(Y>HM-42.) mk=maskAt(s,u,Y);\n'+
+  '  /* the last stretch of sky above the horizon settles into the haze that lies along it (the monuments and their platforms stay crisp) */\n'+
+  '  if(Y>HM-42.&&Y<HM+4.){float hh=smoothstep(HM-42.,HM-4.,Y)*(1.-mk)*.62;c=mix(c,lowAt(X,HM-5.,5.),hh);}\n'+
   '  /* looking up past the top of the photograph: the sky carries on, softened and a little deeper blue */\n'+
   '  if(uPt<-.0005&&Y<30.){\n'+
   '    float k=smoothstep(30.,-10.,Y),up=smoothstep(0.,420.,-Y);\n'+
-  '    vec3 sb=imgAt(s,u,6.,5.);\n'+
+  '    vec3 sb=imgAt(s,u,4.,3.);\n'+
   '    sb=mix(sb,sb*vec3(.84,.92,1.04)+vec3(0.,.012,.05),up);\n'+
   '    c=mix(c,sb,k);\n'+
   '  }\n'+
@@ -2672,7 +2674,7 @@ var PH=(function(){
   function loadFloor(){
     if(flP) return flP;
     if(!floorOn){flP=Promise.resolve();return flP}
-    flP=Promise.all([loadImg(BASE+'pockets.jpg'),loadImg(BASE+'marble.jpg'),loadImg(BASE+'mask.png')]).then(function(r){
+    flP=Promise.all([loadImg(BASE+'pockets.jpg'),loadImg(BASE+'marble.jpg'),loadImg(BASE+'mask.png?v=8')]).then(function(r){
       upTex(7,r[0],true);upTexR(8,r[1]);upTex(9,r[2],true);flOK=true;dirty=true;
     }).catch(function(){flOK=false});
     return flP;
@@ -2681,7 +2683,7 @@ var PH=(function(){
     var s=st[i];
     if(s&&s.p) return s.p;
     s=st[i]=s||{};
-    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=3'),loadImg(BASE+'aux'+i+'.jpg')]).then(function(r){
+    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=8'),loadImg(BASE+'aux'+i+'.jpg?v=8')]).then(function(r){
       if(!initGL()) throw new Error('gl');
       return loadFloor().then(function(){
         s.t=upTex(0,r[0],true);s.a=upTex(1,r[1],false);s.ok=true;
@@ -2790,7 +2792,7 @@ var PH=(function(){
     var s=sc(),i,z;
     for(i=0;i<zones.length;i++){
       z=zones[i];var p=z.p;
-      var x0,y0,w=(p[3]-p[1])*s,h=(p[4]-p[2])*s,tl=Math.abs(pc.pt)>.0005;
+      var x0,y0,w=(p[3]-p[1])*s,h=(p[4]-p[2])*s,tl=curvOn()||Math.abs(pc.pt)>.0005;
       if(tl){var mm=toScr(p[5],p[6]);x0=mm[0]-(p[5]-p[1])*s;y0=mm[1]-(p[6]-p[2])*s}
       else{x0=pc.ax+wrapD(p[1]-pc.cx)*s;y0=pc.ay+(p[2]-pc.fy)*s}
       var vis=x0+w>-60&&x0<W+60&&isFinite(x0)&&isFinite(y0)&&(!tl||(y0+h>-120&&y0<H+120));
@@ -2814,7 +2816,7 @@ var PH=(function(){
         g.Y=clamp(g.by+15*Math.sin(g.t*.63+g.ph)+(g.cl?52:34)*Math.sin(g.t*.083+g.ph2),30,310);
       }else{if(g.cl){if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}g.X=a.X0;g.Y=a.y+a.py+a.dy}
       var kk=s*g.sc,px,py;
-      if(Math.abs(pc.pt)>.0005){var am=toScr(g.X,g.Y);px=am[0];py=am[1]}else{px=pc.ax+wrapD(g.X-pc.cx)*s;py=pc.ay+(g.Y-pc.fy)*s}
+      if(curvOn()||Math.abs(pc.pt)>.0005){var am=toScr(g.X,g.Y);px=am[0];py=am[1]}else{px=pc.ax+wrapD(g.X-pc.cx)*s;py=pc.ay+(g.Y-pc.fy)*s}
       var bw=a.w*kk,bh=a.h*kk,vis=isFinite(px)&&isFinite(py)&&px>-bw&&px<W+bw&&py>-bh&&py<H+bh;
       if(!vis){g.off=(g.off||0)+dt;if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}
       g.off=0;nvis++;
@@ -2919,18 +2921,21 @@ var PH=(function(){
     lookBy(c,d*FP);tg.fy=c.fy;tg.pt=c.pt;gotoOn=false;gotoView=-1;vel=0;idle=0;dirty=true;
   }
   /* the same maths as the shader: a point on the screen -> the place on the ring, and back */
+  function curvOn(){return floorOn&&flOK}
   function fwd(px,py){
-    var s=sc(),u=px-pc.ax,v=py-pc.ay,X=pc.cx+u/s,Y=pc.fy+v/s,pt=pc.pt;
-    if(Math.abs(pt)<.0005) return [X,Y];
-    var p0=Math.atan((pc.fy-HM)/FP),pit=clamp(p0+pt,-1.2,1.47),F=FP*s,cp=Math.cos(pit),sn=Math.sin(pit);
-    var Ly=HM+FP*Math.tan(pit)+v/s,dy=v*cp+F*sn,dz=F*cp-v*sn,hd=Math.sqrt(u*u+dz*dz),w=pt>0?sstep(.12,.6,pt):0;
+    var s=sc(),u=px-pc.ax,v=py-pc.ay,X=pc.cx+u/s,pt=pc.pt;
+    var p0=Math.atan((pc.fy-HM)/FP),pit=clamp(p0+pt,-1.2,1.47),F=FP*s;
+    var Ly=HM+FP*Math.tan(pit)+v/s;
+    if(!curvOn()) return [X,Ly];
+    var w=pt>0?sstep(.12,.6,pt):0,be=CV+(1-CV)*w,pe=p0*(1-w),P=pit-pe,cp=Math.cos(P),sn=Math.sin(P),d0y=v+F*Math.tan(pe);
+    var dy=d0y*cp+F*sn,dz=F*cp-d0y*sn,hd=Math.sqrt(u*u+dz*dz);
     var Rx=pc.cx+FP*Math.atan2(u,dz),Ry=HM+FP*dy/Math.max(hd,1e-3);
-    return [X+(Rx-X)*w,Ly+(Ry-Ly)*w];
+    return [X+(Rx-X)*be,Ly+(Ry-Ly)*be];
   }
   function toScr(X,Y){
     var s=sc(),px=pc.ax+wrapD(X-pc.cx)*s,py=pc.ay+(Y-pc.fy)*s;
-    if(Math.abs(pc.pt)<.0005) return [px,py];
-    for(var i=0;i<9;i++){
+    if(!curvOn()&&Math.abs(pc.pt)<.0005) return [px,py];
+    for(var i=0;i<12;i++){
       var q=fwd(px,py),ex=wrapD(X-q[0]),ey=Y-q[1];
       px+=ex*s*.8;py+=ey*s*.8;
       if(Math.abs(ex)+Math.abs(ey)<.12) break;
