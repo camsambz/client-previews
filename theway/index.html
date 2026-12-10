@@ -2273,10 +2273,10 @@ $('#p-next').addEventListener('click',function(){openRoom((currentId+1)%ROOMS.le
    G cloud-motion weight, B gold) and keeps the buildings still. The angels were lifted out of the photographs and fly
    over them (hub/angels.png). Places are buttons laid over the photo. No WebGL2 or no photos: the 3D hub below runs instead. */
 var PH=(function(){
-  var IMW=1288, IMH=724, BASE='hub/', RING=IMW*4, NSP=19, HW=260, ZMIN=1.06, ZLO=.74, ZHI=2.6, VT=18, VB=22;
-  var HM=438, SPS=RING/NSP, SX0=.752*819.99;
+  var IMW=1288, IMH=724, BASE='hub/', RING=IMW*4, NSP=19, HW=260, ZMIN=1.06, ZLO=.74, ZHI=2.6, VT=18, VB=22, PU=.30, PTM=1.45;
+  var HM=438, FP=819.99, SPS=RING/NSP, SX0=.752*FP;
   /* where the four areas begin and end around the ring (the old photograph joins) and where each one is centred */
-  var GB=[1250.0,2646.8,3987.6,5088.7], GC=[617,1948,3317,4538];
+  var GB=[1250.0,2646.8,3987.6,5088.7], GC=[888,1948,3317,4538];
   function sx(i){return SX0+i*SPS}
   /* pin = [page id, zone x0,y0,x1,y1 on the ring (photo px), marker x,y]. Each place is the building at the end of one walkway: [id, walkway number, half width, top, bottom, marker row] */
   var PINS=[
@@ -2292,11 +2292,11 @@ var PH=(function(){
   var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
   var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,atlasTried=false;
   var cur=0,T=0,camK=3.4,dirty=true,tok=0,gotoOn=false,gotoView=-1;
-  var pc={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0}, tg={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0};
+  var pc={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0,pt:0}, tg={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0,pt:0};
   var vel=0,idle=0,driftV=0,par={x:0,y:0,tx:0},ptr={x:0,y:0,has:false};
   var layer=null,zones=[],angs=[],pinOf={},navP=null,navN=null,v0u=0,lastReq='';
   var uz=ZMIN,zA=null,zoomIn=null,zoomOut=null,pts={},pinch={on:false,d0:1,z0:1,X:0,Y:0};
-  var acc=0,nfr=0;
+  var acc=0,nfr=0,pre=0,retrying=false;
 
   /* ---------- helpers ---------- */
   function bs(){return Math.max(W/IMW,H/IMH)}
@@ -2321,13 +2321,15 @@ var PH=(function(){
   var VS='#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}';
   var FS='#version 300 es\nprecision highp float;\n'+
   'uniform sampler2D uI0,uA0,uI1,uA1,uI2,uA2,uNz,uPk,uMb,uMk;\n'+
-  'uniform vec2 uRes,uO,uPar;uniform float uT,uMot,uWhite,uVi,uFl;\n'+
+  'uniform vec2 uRes,uO,uPar;uniform float uT,uMot,uWhite,uVi,uFl,uPt;   /* uPt: how far the view is tilted past the photograph (radians, + down) */\n'+
   'uniform vec4 uL;           /* x = ring position under the anchor, y = focus row, z = device px per photo px, w = unwrapped index of slot 0 */\n'+
   'out vec4 o;\n'+
   'const vec2 IM=vec2(1288.,724.);\n'+
   'const float HM=438.,NSP=19.;\n'+
   '/* the floor is generated, not photographed: one round platform around the viewer, 19 walkways at equal angles (one per building), rings, and cloud between */\n'+
   'const float TAU=6.2831853,FP=819.99,RINGW=5152.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.014,TL=1.1;\n'+
+  '/* the gold cross inlaid in the platform (units: the height of the eye): long arm along the first walkway, cross bar a little ahead of the viewer */\n'+
+  'const float THC=1.08269,CAW=.206,CAZ=.412,CAL=2.147,CBW=1.206,CBZ=.912,CBT=.206,CLW=.017;\n'+
   'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
   'vec2 flow(vec2 uv,float t){\n'+
   '  vec2 p=uv*vec2(1.,.5625);\n'+
@@ -2396,9 +2398,9 @@ var PH=(function(){
   '  return imgAt(ss,Xq-(uL.w+float(ss))*IM.x,Yq,lod);\n'+
   '}\n'+
   'float hl(float d,float w){return 1.-smoothstep(w*.5-.5,w*.5+.5,d);}\n'+
-  'vec3 floorCol(float X,float Y,float yy){\n'+
-  '  float th=mod(X,RINGW)/FP,t=yy/FP,r=1./t,ps=1./uL.z;\n'+
-  '  float fw=r*ps/FP,fr=r*r*ps/FP;\n'+
+  'vec3 floorCol(float X,float Y,float yy,float dth,float drr,vec2 fq){\n'+
+  '  float th=mod(X,RINGW)/FP,t=yy/FP,r=1./t;\n'+
+  '  float fw=r*dth,fr=drr;\n'+
   '  float sec=TAU/NSP,ph=(th-THO)/sec,pj=floor(ph+.5),pjm=mod(pj,NSP);\n'+
   '  float lat=r*sin((ph-pj)*sec);\n'+
   '  float dS=(abs(lat)-WW)/fw,dP=(r-RP)/fr;\n'+
@@ -2418,20 +2420,39 @@ var PH=(function(){
   '  vec2 tl=walk>.5?vec2(lat/TL+.5,fract(r/TL)):vec2(fract(su),fract(r/TL));\n'+
   '  if(h1>.5) tl.x=1.-tl.x;\n'+
   '  if(h2>.5) tl.y=1.-tl.y;\n'+
+  '  float cA=th-THC;vec2 cq=r*vec2(sin(cA),cos(cA));\n'+
   '  vec2 uvm=clamp(tl,.004,.996)*.25+vec2(floor(h1*3.99),floor(h2*3.99))*.25;\n'+
   '  float lodm=clamp(log2(max(fw,fr)*512./TL),0.,9.);\n'+
   '  vec3 mb=textureLod(uMb,uvm,lodm).rgb*(.985+.03*h3)*vec3(1.+.012*(h3-.5),1.,1.-.012*(h3-.5));\n'+
-  '  float kF=.15+.50*pow(clamp(1.-yy/170.,0.,1.),2.2);\n'+
+  '  float nr2=1.-smoothstep(1.6,3.2,r);\n'+
+  '  mb=mix(mb,vec3(.925,.905,.865)+(mb-vec3(.88,.87,.85))*.32,nr2*.85);\n'+
+  '  /* under the viewer the marble is one calm, continuous slab with soft veins laid along the cross (no tiles to fan out or show seams); it meets the tiled floor on the gold ring */\n'+
+  '  if(r<2.71){\n'+
+  '    vec2 np=cq*.2;float ln=clamp(log2(max(fw,fr)*.2*256.),0.,8.);\n'+
+  '    float n1=textureLod(uNz,np+vec2(.13,.71),ln).x,n2=textureLod(uNz,np*3.9+vec2(.41,.17),ln).y;\n'+
+  '    float n3=textureLod(uNz,np*2.3+vec2(.29,.55),ln).z,vn=max(1.-smoothstep(0.,.05,abs(n1-.5)),.6*(1.-smoothstep(0.,.035,abs(n3-.5))));\n'+
+  '    mb=mix(vec3(.925,.905,.872),vec3(.985,.97,.945),n2);\n'+
+  '    mb=mix(mb,vec3(.78,.77,.85),vn*.42);\n'+
+  '  }\n'+
+  '  float kF=(.15+.50*pow(clamp(1.-yy/170.,0.,1.),2.2))*(1.-smoothstep(.2,.7,uPt));\n'+
   '  vec3 rf=lowAt(X,2.*(HM+7.)-Y,2.+clamp(yy*.016,0.,3.));\n'+
   '  vec3 mcol=mix(mb,rf,kF*.85)+vec3(.045,.036,.018)*exp(-yy/70.);\n'+
   '  /* gold hairlines: slab joints (rings of equal radius, rays at equal angle) and the edge between walkway and bridge */\n'+
   '  float jr=abs(fract(r/TL+.5)-.5)*TL/fr,spj=TL/fr;\n'+
-  '  float jl=hl(jr,max(.85,.008/fr))*smoothstep(5.,12.,spj);\n'+
-  '  float ju=(r<RP)?hl(abs(fract(su+.5)-.5)*(sec*.5*r)/fw,max(.85,.008/fw)):0.;\n'+
+  '  float inr=smoothstep(2.,2.8,r);\n'+
+  '  float jl=hl(jr,max(.85,.008/fr))*smoothstep(5.,12.,spj)*inr;\n'+
+  '  float ju=(r<RP)?hl(abs(fract(su+.5)-.5)*(sec*.5*r)/fw,max(.85,.008/fw))*inr:0.;\n'+
   '  float je=(r>=RP&&dR<0.)?hl(abs(abs(lat)-WW)/fw,max(.85,.008/fw)):0.;\n'+
   '  float jt=clamp(max(max(jl,ju),je),0.,1.)*.5;\n'+
   '  vec3 gc=vec3(.93,.74,.36)*(.92+.12*kF);\n'+
-  '  mcol=mix(mcol,gc,max(gold,jt));\n'+
+  '  /* the cross: a faint gold fill and a gold line round it, drawn as the outline of the two bars together */\n'+
+  '  float a1=(abs(cq.x)-CAW)/fq.x,b1=(abs(cq.y-CAZ)-CAL)/fq.y,a2=(abs(cq.x)-CBW)/fq.x,b2=(abs(cq.y-CBZ)-CBT)/fq.y;\n'+
+  '  float c1=max(a1,b1),c2=max(a2,b2),cdd=min(c1,c2);\n'+
+  '  float w1=(a1>b1)?CLW/fq.x:CLW/fq.y,w2=(a2>b2)?CLW/fq.x:CLW/fq.y;\n'+
+  '  float o1=hl(abs(c1),max(1.2,w1))*smoothstep(-1.6,-.4,c2),o2=hl(abs(c2),max(1.2,w2))*smoothstep(-1.6,-.4,c1);\n'+
+  '  float cro=clamp(max(o1,o2)*.92+(1.-smoothstep(-.5,.5,cdd))*.14,0.,1.);\n'+
+  '  float rgl=hl(min(abs(r-1.53),abs(r-2.71))/fr,max(1.,.016/fr))*.7;\n'+
+  '  mcol=mix(mcol,gc,max(max(max(gold,jt),cro),rgl));\n'+
   '  /* the photographed cloud, rectified, seen through each opening */\n'+
   '  float wl=ph-floor(ph),e=asin(min(WW/r,.999))/sec;\n'+
   '  float fx=clamp((wl-e)/(1.-2.*e),0.,1.);\n'+
@@ -2443,7 +2464,7 @@ var PH=(function(){
   '  if(h21(cid+9.1)>.5) fx=1.-fx;\n'+
   '  vec2 uvp=vec2(.04+.92*fx,.05+.90*fy)+.004*vec2(sin(uT*.31+fy*7.),cos(uT*.23+fx*6.))*uMot;\n'+
   '  vec2 cuv=(vec2(mod(ci,4.),floor(ci/4.))+clamp(uvp,.02,.98))*vec2(.25,.5);\n'+
-  '  float tx=512.*ps/(FP*sec*max(1.-2.*e,.05)),ty=288.*ps/max(yB-yT,1.);\n'+
+  '  float tx=512.*dth/(sec*max(1.-2.*e,.05)),ty=288.*(FP*fr/(r*r))/max(yB-yT,1.);\n'+
   '  vec3 pk=textureLod(uPk,cuv,clamp(log2(max(max(tx,ty),1.)),0.,4.)).rgb;\n'+
   '  float nr=smoothstep(0.,260.,yy);\n'+
   '  pk=clamp((pk-.58)*1.28+.64,0.,1.);\n'+
@@ -2456,16 +2477,40 @@ var PH=(function(){
   '#endif\n'+
   'void main(){\n'+
   '  vec2 f=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);\n'+
-  '  float X=uL.x+(f.x-uO.x)/uL.z, Y=uL.y+(f.y-uO.y)/uL.z;\n'+
+  '  vec2 sp=f-uO;\n'+
+  '  float X=uL.x+sp.x/uL.z, Y=uL.y+sp.y/uL.z;\n'+
+  '#ifdef FLOOR\n'+
+  '  /* tilting past the photograph: the picture slides as before, then the view turns into a true perspective one of the ground, so the platform is seen from above */\n'+
+  '  if(abs(uPt)>.0005){\n'+
+  '    float p0=atan((uL.y-HM)/FP),pit=clamp(p0+uPt,-1.2,1.47);\n'+
+  '    float fyE=HM+FP*tan(pit),F=FP*uL.z,cp=cos(pit),sn=sin(pit);\n'+
+  '    vec3 d=vec3(sp.x,sp.y*cp+F*sn,F*cp-sp.y*sn);\n'+
+  '    vec2 Rp=vec2(uL.x+FP*atan(d.x,d.z),HM+FP*d.y/max(length(d.xz),1e-3));\n'+
+  '    float w=smoothstep(.12,.6,uPt);\n'+
+  '    X=mix(X,Rp.x,w);Y=mix(fyE+sp.y/uL.z,Rp.y,w);\n'+
+  '  }\n'+
+  '#endif\n'+
   '  float rel=floor(X/IM.x)-uL.w;\n'+
   '  int s=int(clamp(rel,0.,2.));\n'+
   '  float u=X-(uL.w+float(s))*IM.x;\n'+
   '  vec3 c=slotCol(s,u,Y,0.);float mk=0.;\n'+
   '#ifdef FLOOR\n'+
+  '  /* how big one screen pixel is on the ground (radially, sideways, and along the cross): the lines and tiles are filtered with these */\n'+
+  '  float rr=FP/max(Y-HM,.5),t0=X/FP;\n'+
+  '  vec2 G=rr*vec2(sin(t0),cos(t0));\n'+
+  '  vec2 gx=dFdx(G),gy=dFdy(G),er=G/max(length(G),1e-3),et=vec2(er.y,-er.x);\n'+
+  '  float drr=abs(dot(gx,er))+abs(dot(gy,er)),dth=(abs(dot(gx,et))+abs(dot(gy,et)))/max(rr,1e-3);\n'+
+  '  vec2 Q=vec2(G.x*cos(THC)-G.y*sin(THC),G.y*cos(THC)+G.x*sin(THC));\n'+
+  '  vec2 fq=max(abs(dFdx(Q))+abs(dFdy(Q)),vec2(1e-5));\n'+
   '  if(Y>HM-2.) mk=maskAt(s,u,Y);\n'+
-  '#endif\n'+
-  '#ifdef FLOOR\n'+
-  '  if(uFl>.5){float yy=Y-HM;if(yy>0.){float fa=smoothstep(0.,4.,yy)*(1.-mk);if(fa>.002) c=mix(c,floorCol(X,Y,yy),fa);}}\n'+
+  '  /* looking up past the top of the photograph: the sky carries on, softened and a little deeper blue */\n'+
+  '  if(uPt<-.0005&&Y<30.){\n'+
+  '    float k=smoothstep(30.,-10.,Y),up=smoothstep(0.,420.,-Y);\n'+
+  '    vec3 sb=imgAt(s,u,6.,5.);\n'+
+  '    sb=mix(sb,sb*vec3(.84,.92,1.04)+vec3(0.,.012,.05),up);\n'+
+  '    c=mix(c,sb,k);\n'+
+  '  }\n'+
+  '  if(uFl>.5){float yy=Y-HM;if(yy>0.){float fa=smoothstep(0.,4.,yy)*(1.-mk);if(fa>.002) c=mix(c,floorCol(X,Y,yy,dth,drr,fq),fa);}}\n'+
   '#endif\n'+
   '  c=mix(c,vec3(1.,.972,.93),uWhite);\n'+
   '  c+=(h21(gl_FragCoord.xy+fract(uT))-.5)/255.;\n'+
@@ -2522,7 +2567,7 @@ var PH=(function(){
     }
     if(!vs||!fs||!prog){gl=null;failed=true;return false}
     gl.useProgram(prog);
-    ['uI0','uA0','uI1','uA1','uI2','uA2','uNz','uPk','uMb','uMk','uFl','uRes','uO','uT','uMot','uWhite','uVi','uL','uPar'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
+    ['uI0','uA0','uI1','uA1','uI2','uA2','uNz','uPk','uMb','uMk','uFl','uRes','uO','uT','uMot','uWhite','uVi','uL','uPar','uPt'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
     gl.uniform1i(U.uI0,0);gl.uniform1i(U.uA0,1);gl.uniform1i(U.uI1,2);gl.uniform1i(U.uA1,3);gl.uniform1i(U.uI2,4);gl.uniform1i(U.uA2,5);gl.uniform1i(U.uNz,6);gl.uniform1i(U.uPk,7);gl.uniform1i(U.uMb,8);gl.uniform1i(U.uMk,9);
     gl.activeTexture(gl.TEXTURE6);nzTex=makeNoise();
     var vao=gl.createVertexArray();gl.bindVertexArray(vao);
@@ -2652,11 +2697,12 @@ var PH=(function(){
     var s=sc(),i,z;
     for(i=0;i<zones.length;i++){
       z=zones[i];var p=z.p;
-      var x0=pc.ax+wrapD(p[1]-pc.cx)*s,w=(p[3]-p[1])*s,h=(p[4]-p[2])*s;
-      var vis=x0+w>-60&&x0<W+60;
+      var x0,y0,w=(p[3]-p[1])*s,h=(p[4]-p[2])*s,tl=Math.abs(pc.pt)>.0005;
+      if(tl){var mm=toScr(p[5],p[6]);x0=mm[0]-(p[5]-p[1])*s;y0=mm[1]-(p[6]-p[2])*s}
+      else{x0=pc.ax+wrapD(p[1]-pc.cx)*s;y0=pc.ay+(p[2]-pc.fy)*s}
+      var vis=x0+w>-60&&x0<W+60&&isFinite(x0)&&isFinite(y0)&&(!tl||(y0+h>-120&&y0<H+120));
       if(!vis){if(z.on){z.on=false;z.el.classList.remove('here','show')}continue}
       if(!z.on){z.on=true;z.el.classList.add('here');z.k=-1;(function(zz){setTimeout(function(){if(zz.on)zz.el.classList.add('show')},60)})(z)}
-      var y0=pc.ay+(p[2]-pc.fy)*s;
       setStyle(z,x0,y0,w,h);
       z.mark.style.left=((p[5]-p[1])*s).toFixed(1)+'px';z.mark.style.top=((p[6]-p[2])*s).toFixed(1)+'px';
     }
@@ -2674,8 +2720,9 @@ var PH=(function(){
         g.t+=dt;g.X=wrap(g.X+g.vx*dt);
         g.Y=clamp(g.by+15*Math.sin(g.t*.63+g.ph)+34*Math.sin(g.t*.083+g.ph2),30,300);
       }else{g.X=a.X0;g.Y=a.y+a.py+a.dy}
-      var kk=s*g.sc,px=pc.ax+wrapD(g.X-pc.cx)*s,py=pc.ay+(g.Y-pc.fy)*s;
-      var bw=a.w*kk,bh=a.h*kk,vis=px>-bw&&px<W+bw&&py>-bh&&py<H+bh;
+      var kk=s*g.sc,px,py;
+      if(Math.abs(pc.pt)>.0005){var am=toScr(g.X,g.Y);px=am[0];py=am[1]}else{px=pc.ax+wrapD(g.X-pc.cx)*s;py=pc.ay+(g.Y-pc.fy)*s}
+      var bw=a.w*kk,bh=a.h*kk,vis=isFinite(px)&&isFinite(py)&&px>-bw&&px<W+bw&&py>-bh&&py<H+bh;
       if(!vis){if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}
       if(!g.on){g.on=true;g.el.classList.add('here');g.k=-1;(function(gg){setTimeout(function(){if(gg.on)gg.el.classList.add('show')},200)})(g)}
       setStyle(g,px-a.px*kk,py-a.py*kk,bw,bh);
@@ -2731,12 +2778,51 @@ var PH=(function(){
     var c={cx:cxl,fy:cy,z:z,ax:a.ax,ay:a.ay};clampY(c,W>720?0:260);
     return c;
   }
+
+  /* ---------- looking up and down ---------- */
+  /* Down to the bottom of the photograph the picture simply slides; dragging on turns the view down onto the platform (pt, radians), and up past the top lets the sky carry on. */
+  function tiltOK(){return floorOn&&flOK}
+  function lookBy(c,dfy){
+    var dp=dfy/FP,np;
+    if((c.pt>0&&dp<0)||(c.pt<0&&dp>0)){
+      np=c.pt+dp;
+      if(c.pt>0?np>0:np<0){c.pt=np;return}
+      dfy=np*FP;c.pt=0;
+    }
+    var b=c.fy;c.fy+=dfy;clampY(c);
+    var rem=dfy-(c.fy-b);
+    if(tiltOK()&&Math.abs(rem)>1e-4){var mx=PTM-Math.atan((c.fy-HM)/FP);c.pt=clamp((c.pt||0)+rem/FP,-PU,Math.max(0,mx))}
+  }
+  function nudgeTilt(d){
+    if(!tiltOK()) return;
+    var c={cx:pc.cx,fy:tg.fy,z:tg.z,ax:tg.ax,ay:tg.ay,pt:tg.pt};
+    lookBy(c,d*FP);tg.fy=c.fy;tg.pt=c.pt;gotoOn=false;gotoView=-1;vel=0;idle=0;dirty=true;
+  }
+  /* the same maths as the shader: a point on the screen -> the place on the ring, and back */
+  function fwd(px,py){
+    var s=sc(),u=px-pc.ax,v=py-pc.ay,X=pc.cx+u/s,Y=pc.fy+v/s,pt=pc.pt;
+    if(Math.abs(pt)<.0005) return [X,Y];
+    var p0=Math.atan((pc.fy-HM)/FP),pit=clamp(p0+pt,-1.2,1.47),F=FP*s,cp=Math.cos(pit),sn=Math.sin(pit);
+    var Ly=HM+FP*Math.tan(pit)+v/s,dy=v*cp+F*sn,dz=F*cp-v*sn,hd=Math.sqrt(u*u+dz*dz),w=pt>0?sstep(.12,.6,pt):0;
+    var Rx=pc.cx+FP*Math.atan2(u,dz),Ry=HM+FP*dy/Math.max(hd,1e-3);
+    return [X+(Rx-X)*w,Ly+(Ry-Ly)*w];
+  }
+  function toScr(X,Y){
+    var s=sc(),px=pc.ax+wrapD(X-pc.cx)*s,py=pc.ay+(Y-pc.fy)*s;
+    if(Math.abs(pc.pt)<.0005) return [px,py];
+    for(var i=0;i<9;i++){
+      var q=fwd(px,py),ex=wrapD(X-q[0]),ey=Y-q[1];
+      px+=ex*s*.8;py+=ey*s*.8;
+      if(Math.abs(ex)+Math.abs(ey)<.12) break;
+    }
+    return [px,py];
+  }
   function aim(c){
-    tg.cx=pc.cx+wrapD(c.cx-pc.cx);tg.fy=c.fy;tg.z=c.z;tg.ax=c.ax;tg.ay=c.ay;
+    tg.cx=pc.cx+wrapD(c.cx-pc.cx);tg.fy=c.fy;tg.z=c.z;tg.ax=c.ax;tg.ay=c.ay;tg.pt=c.pt||0;
     gotoOn=true;vel=0;driftV=0;idle=0;dirty=true;
   }
   function restTarget(){
-    tg.z=uz;tg.ax=W/2;tg.ay=H/2;tg.fy=IMH/2;tg.cx=pc.cx;clampY(tg);dirty=true;
+    tg.z=uz;tg.ax=W/2;tg.ay=H/2;tg.fy=IMH/2;tg.cx=pc.cx;tg.pt=0;clampY(tg);dirty=true;
   }
   function viewCentre(j){var c={cx:GC[j],fy:IMH/2,z:uz,ax:W/2,ay:H/2};clampY(c);return c}
   function navigate(d){
@@ -2784,6 +2870,8 @@ var PH=(function(){
     if(!on||menuOpen) return;
     if(e.key==='ArrowLeft'){navigate(-1);e.preventDefault()}
     else if(e.key==='ArrowRight'){navigate(1);e.preventDefault()}
+    else if(currentId<0&&e.key==='ArrowDown'){nudgeTilt(.34);e.preventDefault()}
+    else if(currentId<0&&e.key==='ArrowUp'){nudgeTilt(-.34);e.preventDefault()}
     else if(currentId<0&&(e.key==='+'||e.key==='=')){zoomBy(1.25);e.preventDefault()}
     else if(currentId<0&&(e.key==='-'||e.key==='_')){zoomBy(1/1.25);e.preventDefault()}
     else if(currentId<0&&e.key==='0'){setZoom(ZMIN,pc.ax,pc.ay,false);e.preventDefault()}
@@ -2792,7 +2880,7 @@ var PH=(function(){
   /* ---------- zoom ---------- */
   /* the point of the ring under (mx,my) stays under it while the zoom settles, so you zoom into what you point at */
   function applyAnchor(){
-    if(!zA) return;
+    if(!zA||Math.abs(pc.pt)>.0005) return;
     var s=sc();
     pc.cx=wrap(zA.X-(zA.mx-pc.ax)/s);pc.fy=zA.Y-(zA.my-pc.ay)/s;clampY(pc);
     tg.cx=pc.cx;tg.fy=pc.fy;dirty=true;
@@ -2845,7 +2933,7 @@ var PH=(function(){
         drag.moved=true;gotoOn=false;gotoView=-1;vel=0;try{el.setPointerCapture(e.pointerId)}catch(_){}
         $('#drag').classList.add('grab');
       }
-      var s=sc();pc.cx=wrap(pc.cx-dx/s);pc.fy-=dy/s;clampY(pc);tg.cx=pc.cx;tg.fy=pc.fy;dirty=true;idle=0;
+      var s=sc();pc.cx=wrap(pc.cx-dx/s);lookBy(pc,-dy/s);tg.cx=pc.cx;tg.fy=pc.fy;tg.pt=pc.pt;dirty=true;idle=0;
       var t=performance.now();drag.hist.push([t,e.clientX]);while(drag.hist.length>2&&t-drag.hist[0][0]>110)drag.hist.shift();
     });
     function up(e){
@@ -2889,8 +2977,8 @@ var PH=(function(){
   }
   function resize(){
     size();
-    if(currentId>=0&&pinOf[ROOMS[currentId].id]){var l=pinOf[ROOMS[currentId].id],f=focusFor(l.v,l.p);tg.cx=pc.cx+wrapD(f.cx-pc.cx);tg.fy=f.fy;tg.z=f.z;tg.ax=f.ax;tg.ay=f.ay;pc.cx=tg.cx;pc.fy=f.fy;pc.z=f.z;pc.ax=f.ax;pc.ay=f.ay}
-    else{restTarget();pc.z=tg.z;pc.ax=tg.ax;pc.ay=tg.ay;pc.fy=tg.fy;clampY(pc)}
+    if(currentId>=0&&pinOf[ROOMS[currentId].id]){var l=pinOf[ROOMS[currentId].id],f=focusFor(l.v,l.p);tg.cx=pc.cx+wrapD(f.cx-pc.cx);tg.fy=f.fy;tg.z=f.z;tg.ax=f.ax;tg.ay=f.ay;pc.cx=tg.cx;pc.fy=f.fy;pc.z=f.z;pc.ax=f.ax;pc.ay=f.ay;pc.pt=tg.pt=0}
+    else{restTarget();pc.z=tg.z;pc.ax=tg.ax;pc.ay=tg.ay;pc.fy=tg.fy;pc.pt=tg.pt;clampY(pc)}
     dirty=true;
   }
   function bind(unit,tex){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex)}
@@ -2910,7 +2998,7 @@ var PH=(function(){
     gl.uniform2f(U.uPar,par.x,par.y);
     gl.uniform2f(U.uO,pc.ax*DPR,pc.ay*DPR);
     gl.uniform4f(U.uL,pc.cx,pc.fy,s*DPR,v0u);
-    gl.uniform1f(U.uVi,mod(v0u,N));gl.uniform1f(U.uFl,flOK?1:0);
+    gl.uniform1f(U.uVi,mod(v0u,N));gl.uniform1f(U.uFl,flOK?1:0);gl.uniform1f(U.uPt,tiltOK()?pc.pt:0);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
   var mcount=0;
@@ -2918,10 +3006,15 @@ var PH=(function(){
     var dt=Math.min(real,.1);
     if(!reduce) T+=dt;
     var a=1-Math.exp(-dt*camK),moved=false;
-    ['fy','z','ax','ay'].forEach(function(k){
+    ['fy','z','ax','ay','pt'].forEach(function(k){
       var d=tg[k]-pc[k];
-      if(Math.abs(d)>(k==='z'?.0004:.04)){pc[k]+=d*a;moved=true}else if(d!==0){pc[k]=tg[k]}
+      if(Math.abs(d)>(k==='z'?.0004:k==='pt'?.0008:.04)){pc[k]+=d*a;moved=true}else if(d!==0){pc[k]=tg[k]}
     });
+    /* left alone for a while, a look up or down settles back to the horizon */
+    if(Math.abs(pc.pt)>.01&&Math.abs(tg.pt)>.01&&idle>8&&!gotoOn&&!drag.on&&!pinch.on&&currentId<0&&!menuOpen){
+      var rc={cx:pc.cx,fy:IMH/2,z:pc.z,ax:pc.ax,ay:pc.ay,pt:0};clampY(rc);
+      tg.fy=rc.fy;tg.pt=0;camK=1.5;idle=0;
+    }
     if(gotoOn){
       var dx=wrapD(tg.cx-pc.cx);
       if(Math.abs(dx)>.2){pc.cx=wrap(pc.cx+dx*a);moved=true}else{pc.cx=wrap(tg.cx);gotoOn=false;gotoView=-1}
@@ -2954,7 +3047,7 @@ var PH=(function(){
     /* keep the frame rate honest on slower screens */
     if(!reduce){
       acc+=dt;nfr++;
-      if(nfr>=60){if(acc/nfr>.027&&quality>.62){quality=Math.max(.62,quality*.82);size()}acc=0;nfr=0}
+      if(nfr>=60){if(acc/nfr>.027&&quality>.62){quality=Math.max(.62,quality*.82);size();draw()}acc=0;nfr=0}
     }
   }
   var lastV=-99;
@@ -2967,9 +3060,9 @@ var PH=(function(){
     W=window.innerWidth;H=window.innerHeight;
     resize();
     restTarget();tg.cx=GC[0];
-    pc.cx=GC[0];pc.fy=tg.fy;pc.ax=tg.ax;pc.ay=tg.ay;pc.z=Math.min(ZHI,ZMIN*1.2);camK=1.5;dirty=true;
+    pc.cx=GC[0];pc.fy=tg.fy;pc.ax=tg.ax;pc.ay=tg.ay;pc.z=Math.min(ZHI,ZMIN*1.2);pc.pt=(tiltOK()&&!reduce)?.64:0;tg.pt=0;camK=1.25;dirty=true;
     angs.forEach(function(g){g.X=g.a.X0;g.Y=g.a.y+g.a.py+g.a.dy;g.t=g.t%6283});
-    $('#tip').textContent=(W>720?'Drag to look all the way around. Scroll or pinch to zoom. Click a glowing marker to open a page. Tap an angel for a blessing.':'Swipe to look around, pinch to zoom. Tap a marker to open a page. Tap an angel for a blessing.');
+    $('#tip').textContent=(W>720?'Drag to look all the way around, up and down too. Scroll or pinch to zoom. Click a glowing marker to open a page. Tap an angel for a blessing.':'Swipe to look around, up and down too. Pinch to zoom. Tap a marker to open a page. Tap an angel for a blessing.');
     panel.classList.remove('left');
     zones.concat(angs).forEach(function(z){z.on=false;z.el.classList.remove('here','show','current')});
     manage();loadAtlas();
@@ -2978,16 +3071,21 @@ var PH=(function(){
   window.addEventListener('resize',function(){if(on&&gl)resize()});
   window.addEventListener('pointerleave',function(){ptr.has=false});
 
+  function preloadNow(){
+    if(failed||!window.WebGL2RenderingContext) return;
+    retrying=false;
+    need(0).then(function(){ready=true;idle_(function(){loadAtlas();need(1).catch(function(){});need(3).catch(function(){})})}).catch(function(){
+      if(failed||++pre>=3){failed=true;retrying=false;return}
+      retrying=true;setTimeout(preloadNow,1800);
+    });
+  }
   return {
     get on(){return on},
     ready:function(){return !!(gl&&ready&&st[0]&&st[0].ok)},
-    pending:function(){return !failed&&!ready&&!!(st[0]&&st[0].p)},
-    preload:function(){
-      if(failed||!window.WebGL2RenderingContext) return;
-      need(0).then(function(){ready=true;idle_(function(){loadAtlas();need(1).catch(function(){});need(3).catch(function(){})})}).catch(function(){failed=true});
-    },
+    pending:function(){return !failed&&!ready&&(!!(st[0]&&st[0].p)||retrying)},
+    preload:preloadNow,
     enter:enter,leave:leave,open:openPage,close:closePage,sector:sector,key:key,frame:frame,
-    info:function(){return {on:on,cur:cur,cam:pc,tg:tg,W:W,H:H,quality:quality,T:T,v0:v0u,req:lastReq,vel:vel,drift:driftV,angels:angs.map(function(g){return [Math.round(g.X),Math.round(g.Y)]}),res:st.map(function(s){return !!(s&&s.ok)})}}
+    info:function(){return {on:on,cur:cur,cam:pc,tg:tg,pt:pc.pt,W:W,H:H,quality:quality,T:T,v0:v0u,req:lastReq,vel:vel,drift:driftV,angels:angs.map(function(g){return [Math.round(g.X),Math.round(g.Y)]}),res:st.map(function(s){return !!(s&&s.ok)})}}
   };
 })();
 if(gl) setTimeout(PH.preload,1200);
@@ -2996,7 +3094,7 @@ if(gl) setTimeout(PH.preload,1200);
 var scene=$('#scene'), tour=$('#tour'), flash=$('#flash'), entering=false;
 var phWait=0;
 function toTour(){
-  if(!PH.ready()&&PH.pending()&&phWait<16){phWait++;setTimeout(toTour,250);return}   /* the photographs are still arriving: stay on the white a moment */
+  if(!PH.ready()&&PH.pending()&&phWait<48){phWait++;setTimeout(toTour,250);return}   /* the photographs are still arriving: stay on the white a moment */
   phWait=0;
   var usePH=PH.ready()&&!!gl;
   if(!usePH) ensureArt();
