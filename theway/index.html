@@ -2288,7 +2288,7 @@ var PH=(function(){
   var V=PINS.map(function(g){return g.map(function(q){var x=sx(q[1]);return [q[0],x-q[2],q[3],x+q[2],q[4],x,q[5]]})});
   /* angels lifted out of the photographs: vi = which photograph, x,y,w,h = where it hung (photo px), s* = place on the atlas, px,py = body centre / shoulder */
   var ATL=[{"id":"A0","vi":0,"X0":354.5,"dy":1,"x":313.5,"y":24.0,"w":146.5,"h":146.5,"sx":0,"sy":0,"sw":293,"sh":293,"px":83.9,"py":44.6},{"id":"A1","vi":0,"X0":503.2,"dy":1,"x":466.5,"y":110.0,"w":96.5,"h":146.5,"sx":295,"sy":0,"sw":193,"sh":293,"px":47.2,"py":43.1},{"id":"C0","vi":3,"X0":4328,"dy":0,"x":265.0,"y":128.5,"w":105.5,"h":137.5,"sx":490,"sy":0,"sw":211,"sh":275,"px":66.2,"py":34.8},{"id":"D0","vi":2,"X0":3555.2,"dy":-22,"x":893.5,"y":0.0,"w":157.0,"h":148.0,"sx":703,"sy":0,"sw":314,"sh":296,"px":72.5,"py":42.8},{"id":"D1","vi":2,"X0":3763,"dy":-22,"x":1094.5,"y":46.5,"w":110.5,"h":129.0,"sx":1019,"sy":0,"sw":221,"sh":258,"px":64.9,"py":43.4},{"id":"D2","vi":2,"X0":2626.2,"dy":-22,"x":129.5,"y":57.0,"w":130.0,"h":116.0,"sx":1242,"sy":0,"sw":260,"sh":232,"px":71.0,"py":34.6}];
-  var N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
+  var spawnT=0,N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
   var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
   var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,atlasTried=false;
   var cur=0,T=0,camK=3.4,dirty=true,tok=0,gotoOn=false,gotoView=-1;
@@ -2345,9 +2345,9 @@ var PH=(function(){
   '/* a steady breeze that eases to and fro over a minute or two (no seam, no doubled image, nothing that resets): every height lags the one below it and each stretch of sky has its own phase, so layers slide past one another like real cloud */\n'+
   'vec2 wind(vec2 xy,float sp){\n'+
   '  float ph=xy.y*2.1,t=uT;\n'+
-  '  float wx=sin(t*.105+ph+xy.x*.9)+.5*sin(t*.058+1.3+ph*.6+xy.x*.4);\n'+
-  '  float wy=.35*sin(t*.071+2.1+xy.x*1.3)+.2*sin(t*.133+ph);\n'+
-  '  return vec2(wx*13.,wy*4.5)*sp;\n'+
+  '  float wx=sin(t*.150+ph+xy.x*.9)+.5*sin(t*.083+1.3+ph*.6+xy.x*.4);\n'+
+  '  float wy=.35*sin(t*.101+2.1+xy.x*1.3)+.2*sin(t*.190+ph);\n'+
+  '  return vec2(wx*44.,wy*10.)*sp;\n'+
   '}\n'+
   '/* the slices are cut from one panorama, so anything that moves pixels (the slide of depth, the drift of cloud) looks up the slice the moved pixel really belongs to: nothing tears at a cut */\n'+
   'vec3 fetch(int s,float u,float Y,float inv){\n'+
@@ -2367,7 +2367,7 @@ var PH=(function(){
   '  float sp=mix(1.,.62,hy);\n'+
   '  vec2 sh=uPar*(a.r-.2)*vec2(.014,.008)*uMot*IM;\n'+
   '  if(g>.004){\n'+
-  '    vec2 dw=wind(xy,sp)+flow(xy,uT)*vec2(1.,.6)*4.2*sp;\n'+
+  '    vec2 dw=wind(xy,sp)+flow(xy,uT*1.25)*vec2(1.,.6)*7.5*sp;\n'+
   '    float g2=textureLod(ax,vec2(clamp(u+dw.x*g,.5,IM.x-.5),clamp(Y+dw.y*g,.5,IM.y-.5))/IM,0.).g*uMot;\n'+
   '    sh+=dw*min(g,g2);\n'+
   '  }\n'+
@@ -2376,8 +2376,8 @@ var PH=(function(){
   '  uu=clamp(uu-sw_*IM.x,.5,IM.x-.5);\n'+
   '  vec3 col=fetch(s2,uu,clamp(Y+sh.y,.5,IM.y-.5),exp2(lod)/uL.z);\n'+
   '  /* light sliding over the cloud tops as they roll along */\n'+
-  '  float lt=textureLod(uNz,vec2(xy.x*1.7-uT*.0035,xy.y*2.4+uT*.0012)+vec2(.62,.17),0.).y;\n'+
-  '  col*=1.+.07*(lt-.5)*g*(1.-hy*.4);\n'+
+  '  float lt=textureLod(uNz,vec2(xy.x*1.7-uT*.0075,xy.y*2.4+uT*.0026)+vec2(.62,.17),0.).y;\n'+
+  '  col*=1.+.11*(lt-.5)*g*(1.-hy*.4);\n'+
   '  /* low mist sliding along the horizon */\n'+
   '  vec2 mp=vec2(xy.x*3.-uT*.010,uv.y*7.);\n'+
   '  float m=textureLod(uNz,mp+vec2(.31,.9),0.).x*.6+textureLod(uNz,vec2(xy.x*6.+uT*.006,uv.y*16.1)+vec2(0.,.4),0.).y*.4;\n'+
@@ -2482,7 +2482,7 @@ var PH=(function(){
   '  vec2 cid=vec2(mod(floor(ph),NSP),bi);\n'+
   '  float ci=floor(h21(cid*1.3+2.2)*5.99);\n'+
   '  if(h21(cid+9.1)>.5) fx=1.-fx;\n'+
-  '  vec2 uvp=vec2(.04+.92*fx,.05+.90*fy)+(.010*vec2(sin(uT*.105+fy*3.+cid.x),.35*cos(uT*.071+fx*2.))+.004*vec2(sin(uT*.31+fy*7.),cos(uT*.23+fx*6.)))*uMot;\n'+
+  '  vec2 uvp=vec2(.04+.92*fx,.05+.90*fy)+(.022*vec2(sin(uT*.15+fy*3.+cid.x),.35*cos(uT*.10+fx*2.))+.004*vec2(sin(uT*.31+fy*7.),cos(uT*.23+fx*6.)))*uMot;\n'+
   '  vec2 cuv=(vec2(mod(ci,4.),floor(ci/4.))+clamp(uvp,.02,.98))*vec2(.25,.5);\n'+
   '  float tx=512.*dth/(sec*max(1.-2.*e,.05)),ty=288.*(FP*fr/(r*r))/max(yB-yT,1.);\n'+
   '  vec3 pk=textureLod(uPk,cuv,clamp(log2(max(max(tx,ty),1.)),0.,4.)).rgb;\n'+
@@ -2716,11 +2716,19 @@ var PH=(function(){
         zones.push(z);pinOf[r.id]={v:vi,p:p,z:z};
       });
     });
-    ATL.forEach(function(a,n){
+    /* the six photographed angels, plus a flock cut from the same sprites: near ones large and quick and high, far ones small and slow and low, each on its own lazy path round the ring */
+    var FL=ATL.map(function(a){return {a:a,cl:false}}),nc=12,j,dd,qa;
+    for(j=0;j<nc;j++){
+      dd=(j*.618+.17)%1;qa=ATL[(j*5+2)%ATL.length];
+      FL.push({a:qa,cl:true,X0:(j+.5)*RING/nc+((j*53)%140)-70,by:292-176*dd,vx:(j%2?-1:1)*(10+30*dd+((j*7)%5)),sc:.56+.66*dd,al:.8+.2*dd});
+    }
+    FL.forEach(function(fa,n){
+      var a=fa.a;
       var b=mk('button','ph-zone ph-angel');b.type='button';b.setAttribute('aria-label','Angel. Tap for a blessing.');
       b.appendChild(mk('span','ph-spark'));
-      var g={a:a,el:b,on:false,glow:0,t:n*7.3,X:a.X0,Y:a.y+a.py+a.dy,hx:0,hy:0,
-        vx:(n%2?-1:1)*(22+((n*13)%17)*1.2),by:a.y+a.py+a.dy,ph:n*1.9,ph2:n*.77,fr:.52+((n*7)%5)*.05,fo:n*1.3,sc:.86+((n*5)%4)*.07,w:0,h:0};
+      var g={a:a,el:b,on:false,glow:0,t:n*7.3,X:fa.cl?fa.X0:a.X0,Y:fa.cl?fa.by:a.y+a.py+a.dy,hx:0,hy:0,cl:fa.cl,al:fa.cl?fa.al:1,
+        vx:fa.cl?fa.vx:(n%2?-1:1)*(22+((n*13)%17)*1.2),by:fa.cl?fa.by:a.y+a.py+a.dy,ph:n*1.9,ph2:n*.77,fr:.52+((n*7)%5)*.05,fo:n*1.3,sc:fa.cl?fa.sc:.86+((n*5)%4)*.07,w:0,h:0};
+      g.X0=g.X;
       g.hx=g.X;g.hy=g.Y;
       b.addEventListener('click',function(){
         if(!blessOK()) return;
@@ -2777,24 +2785,25 @@ var PH=(function(){
     if(!ctx) return;
     var s=sc();
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,$ang.width,$ang.height);
-    var have=atlasImg&&atlasImg.complete,i,g,NS=26;
+    var have=atlasImg&&atlasImg.complete,i,g,NS=26,nvis=0;
     for(i=0;i<angs.length;i++){
       g=angs[i];var a=g.a;
       if(!reduce){
-        g.t+=dt;g.X=wrap(g.X+g.vx*dt);
-        g.Y=clamp(g.by+15*Math.sin(g.t*.63+g.ph)+34*Math.sin(g.t*.083+g.ph2),30,300);
-      }else{g.X=a.X0;g.Y=a.y+a.py+a.dy}
+        g.t+=dt;g.X=wrap(g.X+g.vx*dt*(1+.4*Math.sin(g.t*.19+g.ph)));
+        g.Y=clamp(g.by+15*Math.sin(g.t*.63+g.ph)+(g.cl?52:34)*Math.sin(g.t*.083+g.ph2),30,310);
+      }else{if(g.cl){if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}g.X=a.X0;g.Y=a.y+a.py+a.dy}
       var kk=s*g.sc,px,py;
       if(Math.abs(pc.pt)>.0005){var am=toScr(g.X,g.Y);px=am[0];py=am[1]}else{px=pc.ax+wrapD(g.X-pc.cx)*s;py=pc.ay+(g.Y-pc.fy)*s}
       var bw=a.w*kk,bh=a.h*kk,vis=isFinite(px)&&isFinite(py)&&px>-bw&&px<W+bw&&py>-bh&&py<H+bh;
-      if(!vis){if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}
+      if(!vis){g.off=(g.off||0)+dt;if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}
+      g.off=0;nvis++;
       if(!g.on){g.on=true;g.el.classList.add('here');g.k=-1;(function(gg){setTimeout(function(){if(gg.on)gg.el.classList.add('show')},200)})(g)}
       setStyle(g,px-a.px*kk,py-a.py*kk,bw,bh);
       if(!have) continue;
       var ph=g.t*6.2832*g.fr+g.fo,th=reduce?0:.42*Math.sin(ph)+.05,bob=reduce?0:2.6*Math.sin(ph+3.14159)+1.2*Math.sin(g.t*.9);
       var tilt=reduce?0:.07*Math.sign(g.vx)*(.6+.4*Math.sin(g.t*.5+g.ph))+.025*Math.sin(g.t*.8+g.fo);
       ctx.save();ctx.scale(DPR2,DPR2);ctx.translate(px,py);ctx.rotate(tilt);
-      ctx.globalAlpha=reduce?1:.94+.06*Math.sin(g.t*1.3+g.ph);
+      ctx.globalAlpha=(reduce?1:.94+.06*Math.sin(g.t*1.3+g.ph))*g.al;
       if(g.glow>0){
         var gr=ctx.createRadialGradient(0,(a.h*.3-a.py)*kk,0,0,(a.h*.3-a.py)*kk,Math.max(bw,bh)*.8);
         gr.addColorStop(0,'rgba(255,248,224,'+(.7*g.glow).toFixed(3)+')');gr.addColorStop(.5,'rgba(255,240,200,'+(.28*g.glow).toFixed(3)+')');gr.addColorStop(1,'rgba(255,240,200,0)');
@@ -2818,8 +2827,33 @@ var PH=(function(){
       }
       var kf=kk/2;
       ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-      ctx.drawImage(oc,(-pxn-m0)*kf,(-pyn-m0)*kf,oc.width*kf,oc.height*kf);
+      /* the sprites are thin and pale, so against bright cloud they would vanish: a faint cool shadow under each, and the body drawn a second time, make them read as figures */
+      var o2=g.o2;
+      if(!o2){o2=g.o2=document.createElement('canvas');o2.width=oc.width;o2.height=oc.height;g.o2x=o2.getContext('2d')}
+      var x2=g.o2x;x2.globalCompositeOperation='source-over';x2.clearRect(0,0,o2.width,o2.height);x2.drawImage(oc,0,0);
+      x2.globalCompositeOperation='source-in';x2.fillStyle='rgb(104,118,156)';x2.fillRect(0,0,o2.width,o2.height);
+      var ga=ctx.globalAlpha;
+      ctx.globalAlpha=ga*.34;ctx.drawImage(o2,(-pxn-m0)*kf+2.2*kk,(-pyn-m0)*kf+3.2*kk,oc.width*kf,oc.height*kf);
+      ctx.globalAlpha=ga;ctx.drawImage(oc,(-pxn-m0)*kf,(-pyn-m0)*kf,oc.width*kf,oc.height*kf);
+      ctx.globalAlpha=ga*.55;ctx.drawImage(oc,(-pxn-m0)*kf,(-pyn-m0)*kf,oc.width*kf,oc.height*kf);
+      ctx.globalAlpha=ga;
       ctx.restore();
+    }
+    /* a narrow screen sees only a sliver of the ring, so keep the sky from going empty: a flock member that has been out of sight a while rejoins from the side it is flying toward, so there are always a few crossing the view */
+    if(!reduce&&currentId<0&&nvis<3){
+      spawnT-=dt;
+      if(spawnT<=0){
+        var top=pc.fy-pc.ay/s,bot=Math.min(pc.fy+(H-pc.ay)/s,330),best=null;
+        if(top<250&&Math.abs(pc.pt)<.05){
+          for(i=0;i<angs.length;i++){g=angs[i];if(g.cl&&(g.off||0)>1.5&&(!best||g.off>best.off))best=g}
+          if(best){
+            var hw=Math.max(pc.ax,W-pc.ax)/s+best.a.w*best.sc+24,dr=best.vx>0?-1:1;
+            best.X=wrap(pc.cx+dr*hw);best.by=clamp(best.by,top+50,Math.max(top+90,bot-140));best.off=0;
+            spawnT=2.2+Math.random()*2.5;
+          }
+        }
+        if(!best)spawnT=1.5;
+      }
     }
   }
 
@@ -3256,7 +3290,7 @@ var PH=(function(){
     resize();
     restTarget();tg.cx=GC[0];
     pc.cx=GC[0];pc.fy=tg.fy;pc.ax=tg.ax;pc.ay=tg.ay;pc.z=Math.min(ZHI,ZMIN*1.2);pc.pt=(tiltOK()&&!reduce)?.64:0;tg.pt=0;camK=1.25;dirty=true;fl=null;pp=null;arr=reduce?0:2.4;mbS.k=mbS.x=mbS.y=mbS.d=0;mbWa=0;pc.dk=tg.dk=0;
-    angs.forEach(function(g){g.X=g.a.X0;g.Y=g.a.y+g.a.py+g.a.dy;g.t=g.t%6283});
+    angs.forEach(function(g){g.X=g.X0;g.Y=g.cl?g.by:g.a.y+g.a.py+g.a.dy;g.t=g.t%6283});
     $('#tip').textContent=(W>720?'Drag to look all the way around, up and down too. Scroll or pinch to zoom. Click a glowing marker to open a page. Tap an angel for a blessing.':'Swipe to look around, up and down too. Pinch to zoom. Tap a marker to open a page. Tap an angel for a blessing.');
     panel.classList.remove('left');
     zones.concat(angs).forEach(function(z){z.on=false;z.el.classList.remove('here','show','current')});
