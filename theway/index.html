@@ -2295,13 +2295,15 @@ var PH=(function(){
   /* ---------- GL ---------- */
   var VS='#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}';
   var FS='#version 300 es\nprecision highp float;\n'+
-  'uniform sampler2D uI0,uA0,uI1,uA1,uI2,uA2,uNz;\n'+
-  'uniform vec2 uRes,uO,uPar;uniform float uT,uMot,uWhite,uVi;\n'+
+  'uniform sampler2D uI0,uA0,uI1,uA1,uI2,uA2,uNz,uCl,uMb,uMk;\n'+
+  'uniform vec2 uRes,uO,uPar;uniform float uT,uMot,uWhite,uVi,uFl;\n'+
   'uniform vec4 uL;           /* x = ring position under the anchor, y = focus row, z = device px per photo px, w = unwrapped index of slot 0 */\n'+
   'out vec4 o;\n'+
   'const vec2 IM=vec2(1288.,724.);\n'+
   'const float SH=60.,SN=26.,HM=438.,HW=260.,FW=190.;\n'+
   'const float HZ[4]=float[4](437.,420.,460.,438.);\n'+
+  '/* the floor is generated, not photographed: one round platform around the viewer, 16 walkways at equal angles, rings, and cloud between */\n'+
+  'const float TAU=6.2831853,FP=819.99,RINGW=5152.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.022,CD=6.5,MT=9.,CT=56.;\n'+
   'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
   'vec2 flow(vec2 uv,float t){\n'+
   '  vec2 p=uv*vec2(1.,.5625);\n'+
@@ -2342,6 +2344,71 @@ var PH=(function(){
   '}\n'+
   '/* how far apart the two photographs are in broad colour where they meet, row by row */\n'+
   'vec3 edgeDelta(int k,float Y){return slotCol(k+1,3.,Y,7.5)-slotCol(k,IM.x-3.,Y,7.5);}\n'+
+  'float maskAt(int s,float u,float Y){\n'+
+  '  int vi=int(mod(uVi+float(s),4.));\n'+
+  '  float dy=HM-HZ[vi];\n'+
+  '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),clamp(Y-dy,.5,IM.y-.5))/IM;\n'+
+  '  float ar=(s==0)?textureLod(uA0,uv,0.).r:((s==1)?textureLod(uA1,uv,0.).r:textureLod(uA2,uv,0.).r);\n'+
+  '  vec2 q=uv+uPar*(ar-.2)*vec2(.014,.008)*uMot;\n'+
+  '  q=clamp(q,vec2(.0004),vec2(.9996));\n'+
+  '  return textureLod(uMk,vec2(q.x,(float(vi)+q.y)*.25),0.).r;\n'+
+  '}\n'+
+  'vec3 imgAt(int s,float u,float Y,float lod){\n'+
+  '  int vi=int(mod(uVi+float(s),4.));\n'+
+  '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),Y-(HM-HZ[vi]))/IM;\n'+
+  '  float L=max(lod-log2(uL.z),0.);\n'+
+  '  return (s==0)?textureLod(uI0,uv,L).rgb:((s==1)?textureLod(uI1,uv,L).rgb:textureLod(uI2,uv,L).rgb);\n'+
+  '}\n'+
+  '/* a soft colour sample of the photographs (no drift, no glints), eased across the joins like the sky is */\n'+
+  'vec3 lowAt(float Xq,float Yq,float lod){\n'+
+  '  float rl=floor(Xq/IM.x)-uL.w;int ss=int(clamp(rl,0.,2.));\n'+
+  '  float uu=Xq-(uL.w+float(ss))*IM.x;\n'+
+  '  vec3 col=imgAt(ss,uu,Yq,lod);\n'+
+  '  if(ss>0&&uu<HW) col-=(imgAt(ss,3.,Yq,7.5)-imgAt(ss-1,IM.x-3.,Yq,7.5))*.5*(1.-smoothstep(0.,HW,uu));\n'+
+  '  else if(ss<2&&uu>IM.x-HW) col+=(imgAt(ss+1,3.,Yq,7.5)-imgAt(ss,IM.x-3.,Yq,7.5))*.5*(1.-smoothstep(0.,HW,IM.x-uu));\n'+
+  '  return col;\n'+
+  '}\n'+
+  'vec3 floorCol(float X,float Y,float yy){\n'+
+  '  float th=mod(X,RINGW)/FP,t=yy/FP,r=1./t,ps=1./uL.z;\n'+
+  '  float fw=r*ps/FP,fr=r*r*ps/FP;\n'+
+  '  float sec=TAU/16.;\n'+
+  '  float a=(fract((th-THO)/sec+.5)-.5)*sec;\n'+
+  '  float dS=(abs(r*sin(a))-WW)/fw;\n'+
+  '  float dP=(r-RP)/fr;\n'+
+  '  float k0=clamp(floor(log2(r/6.4)),0.,3.),k1=min(k0+1.,3.);\n'+
+  '  float ra=6.4*exp2(k0),rb=6.4*exp2(k1);\n'+
+  '  float dR=min(max(ra-r,r-ra*1.07)/fr,max(rb-r,r-rb*1.07)/fr);\n'+
+  '  float D=max(min(min(dS,dP),dR),(r-RIM)/fr);\n'+
+  '  float gw=clamp((dS<=min(dP,dR))?GE/fw:GE*2./fr,1.15,7.);\n'+
+  '  float q=-D,cov=clamp(.5+q,0.,1.);\n'+
+  '  float gold=cov*(1.-clamp(q-gw+.5,0.,1.));\n'+
+  '  vec3 hzc=max(lowAt(X,HM-18.,6.),vec3(.80,.78,.74));   /* dark trunks and columns at the horizon must not stripe the floor */\n'+
+  '  /* marble */\n'+
+  '  vec2 wd=vec2(sin(th),cos(th));\n'+
+  '  float lodm=clamp(log2(max(fw,fr)*1024./MT),0.,10.);\n'+
+  '  vec3 mb=textureLod(uMb,wd*r/MT,lodm).rgb;mb=(mb-.88)*1.25+.88;\n'+
+  '  float kF=.10+.55*pow(clamp(1.-yy/150.,0.,1.),2.4);\n'+
+  '  vec3 rf=lowAt(X,2.*(HM+7.)-Y,2.+clamp(yy*.016,0.,3.));\n'+
+  '  vec3 mcol=mix(mb*vec3(.99,.97,.95),rf,kF*.8);\n'+
+  '  float sp=2.*WW/fr,sq=abs(fract(r/(2.*WW)+.5)-.5)*sp;\n'+
+  '  mcol=mix(mcol,vec3(.74,.66,.52),(1.-smoothstep(.4,1.3,sq))*smoothstep(6.,16.,sp)*.24);\n'+
+  '  vec3 gc=vec3(.93,.74,.36)*(.92+.12*kF);\n'+
+  '  mcol=mix(mcol,gc,gold);\n'+
+  '  /* cloud far below the gaps */\n'+
+  '  float rc=(1.+CD)/t,fc=rc*rc*ps/((1.+CD)*FP);\n'+
+  '  vec2 wc=wd*rc+vec2(uT*.25,uT*.08)*uMot;\n'+
+  '  float lodc=clamp(log2(fc*2048./CT),0.,11.);\n'+
+  '  vec3 cl=textureLod(uCl,wc/CT,lodc).rgb,cm=textureLod(uCl,vec2(.5),11.).rgb;\n'+
+  '  float nr=smoothstep(0.,260.,yy);\n'+
+  '  float lz=dot(hzc,vec3(.30,.59,.11));\n'+
+  '  float ll=pow(dot(cl,vec3(.30,.59,.11))/dot(cm,vec3(.30,.59,.11)),1.5);\n'+
+  '  vec3 gapN=min(mix(vec3(.975,.94,.885),hzc*1.12,.45),vec3(1.))*ll*mix(vec3(.94,.955,1.),vec3(1.),smoothstep(.72,1.,ll))*mix(1.,.97,nr);\n'+
+  '  vec3 gap=mix(hzc*1.05,gapN,smoothstep(4.,80.,yy));\n'+
+  '  gap*=1.-.16*exp(-max(D,0.)/7.);\n'+
+  '  vec3 col=mix(gap,mcol,cov);\n'+
+  '  float haze=.6*(1.-smoothstep(3.,40.,yy));\n'+
+  '  return mix(col,hzc,haze);\n'+
+  '}\n'+
   'void main(){\n'+
   '  vec2 f=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);\n'+
   '  float X=uL.x+(f.x-uO.x)/uL.z, Y=uL.y+(f.y-uO.y)/uL.z;\n'+
@@ -2351,9 +2418,10 @@ var PH=(function(){
   '  int sl=-1;float d=0.;\n'+
   '  if(u<SH&&s>0){sl=s-1;d=u;}\n'+
   '  else if(u>IM.x-SH&&s<2){sl=s;d=u-IM.x;}\n'+
-  '  vec3 c;\n'+
+  '  vec3 c;float mk=0.;\n'+
   '  if(sl<0){\n'+
   '    c=slotCol(s,u,Y,0.);\n'+
+  '    if(uFl>.5&&Y>HM-2.) mk=maskAt(s,u,Y);\n'+
   '    /* ease each photograph toward its neighbour near the join so the sky does not step in brightness */\n'+
   '    if(s>0&&u<HW) c-=edgeDelta(s-1,Y)*.5*(1.-smoothstep(0.,HW,u));\n'+
   '    else if(s<2&&u>IM.x-HW) c+=edgeDelta(s,Y)*.5*(1.-smoothstep(0.,HW,IM.x-u));\n'+
@@ -2372,26 +2440,11 @@ var PH=(function(){
   '    vec3 dtL=slotCol(sl,ul,Y,lodN)-lowL,dtR=slotCol(sl+1,ur,Y,lodN)-lowR;\n'+
   '    lowL+=hD;lowR-=hD;\n'+
   '    c=mix(lowL,lowR,wl)+mix(dtL,dtR,wh);\n'+
+  '    if(uFl>.5&&Y>HM-2.) mk=mix(maskAt(sl,ul,Y),maskAt(sl+1,ur,Y),wl);\n'+
   '    float hz=.07*pow(clamp(1.-abs(d)/(SH*.5),0.,1.),1.6);\n'+
   '    c=mix(c,mix((lowL+lowR)*.5,vec3(1.,.972,.93),.5),hz);\n'+
   '  }\n'+
-  '  /* a low bank of mist drifts over the floor where two photographs meet, so the walkways and platforms that stop at the join sink into cloud like the rest of the floor */\n'+
-  '  float dj=1e4; vec3 mc=c;\n'+
-  '  if(s>0&&u<FW) {dj=u;} else if(s<2&&u>IM.x-FW) {dj=IM.x-u;}\n'+
-  '  if(dj<FW){\n'+
-  '    float yy=Y-HM;\n'+
-  '    vec2 mp=vec2(X*.0085+uT*.005,Y*.013);\n'+
-  '    float n1=textureLod(uNz,mp+vec2(.2,.6),0.).x,n2=textureLod(uNz,mp*2.3+vec2(.7,.1)-vec2(uT*.008,0.),0.).y,n3=textureLod(uNz,mp*5.+vec2(.3,.8),0.).z;\n'+
-  '    float nb=n1*.62+n2*.38+n3*0.;\n'+
-  '    float vert=smoothstep(26.,100.,yy+(nb-.5)*80.);\n'+
-  '    float wid=1.-smoothstep(FW*.18,FW,dj+(nb-.5)*FW*.8);\n'+
-  '    float dens=smoothstep(.12,.88,wid*1.25+(nb-.5)*.8)*vert;\n'+
-  '    vec3 base=slotCol(s,u,Y,6.5);\n'+
-  '    if(s>0&&u<HW) base-=edgeDelta(s-1,Y)*.5*(1.-smoothstep(0.,HW,u));\n'+
-  '    else if(s<2&&u>IM.x-HW) base+=edgeDelta(s,Y)*.5*(1.-smoothstep(0.,HW,IM.x-u));\n'+
-  '    vec3 cl=mix(base,vec3(1.,.972,.93),.34)*(.90+.18*nb);\n'+
-  '    c=mix(c,cl,dens*.92);\n'+
-  '  }\n'+
+  '  if(uFl>.5){float yy=Y-HM;if(yy>0.){float fa=smoothstep(0.,4.,yy)*(1.-mk);if(fa>.002) c=mix(c,floorCol(X,Y,yy),fa);}}\n'+
   '  c=mix(c,vec3(1.,.972,.93),uWhite);\n'+
   '  c+=(h21(gl_FragCoord.xy+fract(uT))-.5)/255.;\n'+
   '  o=vec4(c,1.);\n'+
@@ -2438,8 +2491,8 @@ var PH=(function(){
     prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
     if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){gl=null;failed=true;return false}
     gl.useProgram(prog);
-    ['uI0','uA0','uI1','uA1','uI2','uA2','uNz','uRes','uO','uT','uMot','uWhite','uVi','uL','uPar'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
-    gl.uniform1i(U.uI0,0);gl.uniform1i(U.uA0,1);gl.uniform1i(U.uI1,2);gl.uniform1i(U.uA1,3);gl.uniform1i(U.uI2,4);gl.uniform1i(U.uA2,5);gl.uniform1i(U.uNz,6);
+    ['uI0','uA0','uI1','uA1','uI2','uA2','uNz','uCl','uMb','uMk','uFl','uRes','uO','uT','uMot','uWhite','uVi','uL','uPar'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
+    gl.uniform1i(U.uI0,0);gl.uniform1i(U.uA0,1);gl.uniform1i(U.uI1,2);gl.uniform1i(U.uA1,3);gl.uniform1i(U.uI2,4);gl.uniform1i(U.uA2,5);gl.uniform1i(U.uNz,6);gl.uniform1i(U.uCl,7);gl.uniform1i(U.uMb,8);gl.uniform1i(U.uMk,9);
     gl.activeTexture(gl.TEXTURE6);nzTex=makeNoise();
     var vao=gl.createVertexArray();gl.bindVertexArray(vao);
     $c.addEventListener('webglcontextlost',function(e){e.preventDefault();failed=true;ready=false;if(on)bail()});
@@ -2464,14 +2517,26 @@ var PH=(function(){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     return t;
   }
+  /* the generated floor needs a marble tile, a cloud-top tile and a mask of the platforms and monuments that stay photographic */
+  var flP=null,flOK=false;
+  function upTexR(unit,img){var t=upTex(unit,img,true);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);return t}
+  function loadFloor(){
+    if(flP) return flP;
+    flP=Promise.all([loadImg(BASE+'clouds.jpg'),loadImg(BASE+'marble.jpg'),loadImg(BASE+'mask.png')]).then(function(r){
+      upTexR(7,r[0]);upTexR(8,r[1]);upTex(9,r[2],true);flOK=true;dirty=true;
+    }).catch(function(){flOK=false});
+    return flP;
+  }
   function need(i){
     var s=st[i];
     if(s&&s.p) return s.p;
     s=st[i]=s||{};
     s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg'),loadImg(BASE+'aux'+i+'.jpg')]).then(function(r){
       if(!initGL()) throw new Error('gl');
-      s.t=upTex(0,r[0],true);s.a=upTex(1,r[1],false);s.ok=true;
-      return s;
+      return loadFloor().then(function(){
+        s.t=upTex(0,r[0],true);s.a=upTex(1,r[1],false);s.ok=true;
+        return s;
+      });
     }).catch(function(e){s.p=null;s.ok=false;s.bad=(s.bad||0)+1;throw e});
     return s.p;
   }
@@ -2756,7 +2821,7 @@ var PH=(function(){
     gl.uniform2f(U.uPar,par.x,par.y);
     gl.uniform2f(U.uO,pc.ax*DPR,pc.ay*DPR);
     gl.uniform4f(U.uL,pc.cx,pc.fy,s*DPR,v0u);
-    gl.uniform1f(U.uVi,mod(v0u,N));
+    gl.uniform1f(U.uVi,mod(v0u,N));gl.uniform1f(U.uFl,flOK?1:0);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
   var mcount=0;
