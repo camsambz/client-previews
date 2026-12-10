@@ -449,6 +449,19 @@ a{color:inherit}
 .ph-nav::before{content:"";width:11px;height:11px;border:solid currentColor;border-width:2.5px 2.5px 0 0;transform:translateX(-2px) rotate(45deg)}
 .ph-nav.prev::before{transform:translateX(2px) rotate(-135deg)}
 #tour.panel-open .ph-nav{opacity:0;pointer-events:none}
+.ph-zoom{position:fixed;right:16px;bottom:24px;z-index:12;display:none;flex-direction:column;gap:8px;transition:opacity .35s ease}
+#tour.ph .ph-zoom{display:flex}
+.ph-zbtn{position:relative;width:44px;height:44px;padding:0;border-radius:50%;display:block;
+  background:var(--glass);border:1px solid var(--glass-line);box-shadow:0 8px 24px rgba(20,32,74,.22);color:var(--ink);cursor:pointer;
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:background .2s ease,opacity .2s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ph-zbtn::before,.ph-zbtn.in::after{content:"";position:absolute;left:50%;top:50%;background:currentColor;border-radius:2px}
+.ph-zbtn::before{width:16px;height:2.5px;margin:-1.25px 0 0 -8px}
+.ph-zbtn.in::after{width:2.5px;height:16px;margin:-8px 0 0 -1.25px}
+.ph-zbtn:hover{background:#fff}
+.ph-zbtn:disabled{opacity:.38;cursor:default;background:var(--glass)}
+.ph-zbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#tour.panel-open .ph-zoom{opacity:0;pointer-events:none}
+@media (max-width:900px){.ph-zoom{right:8px;bottom:auto;top:calc(50% + 40px)}.ph-zbtn{width:42px;height:42px}}
 #panel.left{right:auto;left:20px;transform:translate(-36px,-50%)}
 #panel.left.open{transform:translate(0,-50%)}
 @media (max-width:720px){
@@ -2253,23 +2266,28 @@ $('#p-prev').addEventListener('click',function(){openRoom((currentId+ROOMS.lengt
 $('#p-next').addEventListener('click',function(){openRoom((currentId+1)%ROOMS.length)});
 
 /* ================= Photo hub: a continuous 360 ring of photographs, moving clouds, flying angels =================
-   The four areas are one endless ring (hub/viewN.jpg). Drag, scroll or let it drift and it turns all the way round; where one
-   photograph hands over to the next, a bank of cloud rolls through. A small WebGL2 shader drifts the clouds (including the clouds
+   The four areas are one endless, seamless ring (hub/viewN.jpg are consecutive slices of a single composed panorama): every building
+   stands at the end of one of 19 equally spaced walkways, and the joins between the source photographs sit in open cloud. Drag or let
+   it drift and it turns all the way round; scroll, pinch, + / - or the buttons zoom. A small WebGL2 shader drifts the clouds (including the clouds
    in the gaps between the walkways) and the mist, slides the floor against the sky with a depth map (hub/auxN.jpg: R depth,
    G cloud-motion weight, B gold) and keeps the buildings still. The angels were lifted out of the photographs and fly
    over them (hub/angels.png). Places are buttons laid over the photo. No WebGL2 or no photos: the 3D hub below runs instead. */
 var PH=(function(){
-  var IMW=1288, IMH=724, BASE='hub/', RING=IMW*4, SH=60, HW=260, ZMIN=1.06, VT=18, VB=22;
-  var HZ=[437,420,460,438], HM=438;
-  /* pin = [page id, zone x0,y0,x1,y1 on the 1288x724 photo, marker x,y] */
-  var V=[
-    [['welcome',538,228,696,444,617,470],['beliefs',846,160,986,446,916,470],['about',1174,198,1288,466,1196,490]],
-    [['contact',0,98,300,440,150,464],['gather',535,202,776,432,655,458],['locations',820,268,970,432,895,456],['retreat',1126,204,1288,442,1207,466]],
-    [['bible',0,308,206,478,100,500],['pray',246,294,466,466,356,490],['courses',472,248,722,464,597,488],['podcast',756,294,894,462,825,486]],
-    [['salt-skate',14,212,272,462,143,486],['missions',360,160,472,438,416,462],['tribes',664,304,872,446,768,470],['give',924,272,1114,446,1019,470]]
+  var IMW=1288, IMH=724, BASE='hub/', RING=IMW*4, NSP=19, HW=260, ZMIN=1.06, ZLO=.74, ZHI=2.6, VT=18, VB=22;
+  var HM=438, SPS=RING/NSP, SX0=.752*819.99;
+  /* where the four areas begin and end around the ring (the old photograph joins) and where each one is centred */
+  var GB=[1250.0,2646.8,3987.6,5088.7], GC=[617,1948,3317,4538];
+  function sx(i){return SX0+i*SPS}
+  /* pin = [page id, zone x0,y0,x1,y1 on the ring (photo px), marker x,y]. Each place is the building at the end of one walkway: [id, walkway number, half width, top, bottom, marker row] */
+  var PINS=[
+    [['welcome',0,80,229,445,471],['beliefs',1,70,161,447,471],['about',2,76,199,466,490]],
+    [['contact',3,150,116,458,482],['gather',5,122,220,450,476],['locations',6,76,286,450,474],['retreat',7,104,222,460,484]],
+    [['bible',12,78,36,466,470],['pray',8,112,272,444,468],['courses',9,126,226,442,466],['podcast',10,70,272,440,464]],
+    [['salt-skate',13,128,212,462,486],['missions',14,58,160,438,462],['tribes',15,106,304,446,470],['give',16,96,272,446,470]]
   ];
+  var V=PINS.map(function(g){return g.map(function(q){var x=sx(q[1]);return [q[0],x-q[2],q[3],x+q[2],q[4],x,q[5]]})});
   /* angels lifted out of the photographs: vi = which photograph, x,y,w,h = where it hung (photo px), s* = place on the atlas, px,py = body centre / shoulder */
-  var ATL=[{"id":"A0","vi":0,"x":313.5,"y":24.0,"w":146.5,"h":146.5,"sx":0,"sy":0,"sw":293,"sh":293,"px":83.9,"py":44.6},{"id":"A1","vi":0,"x":466.5,"y":110.0,"w":96.5,"h":146.5,"sx":295,"sy":0,"sw":193,"sh":293,"px":47.2,"py":43.1},{"id":"C0","vi":3,"x":265.0,"y":128.5,"w":105.5,"h":137.5,"sx":490,"sy":0,"sw":211,"sh":275,"px":66.2,"py":34.8},{"id":"D0","vi":2,"x":893.5,"y":0.0,"w":157.0,"h":148.0,"sx":703,"sy":0,"sw":314,"sh":296,"px":72.5,"py":42.8},{"id":"D1","vi":2,"x":1094.5,"y":46.5,"w":110.5,"h":129.0,"sx":1019,"sy":0,"sw":221,"sh":258,"px":64.9,"py":43.4},{"id":"D2","vi":2,"x":129.5,"y":57.0,"w":130.0,"h":116.0,"sx":1242,"sy":0,"sw":260,"sh":232,"px":71.0,"py":34.6}];
+  var ATL=[{"id":"A0","vi":0,"X0":354.5,"dy":1,"x":313.5,"y":24.0,"w":146.5,"h":146.5,"sx":0,"sy":0,"sw":293,"sh":293,"px":83.9,"py":44.6},{"id":"A1","vi":0,"X0":503.2,"dy":1,"x":466.5,"y":110.0,"w":96.5,"h":146.5,"sx":295,"sy":0,"sw":193,"sh":293,"px":47.2,"py":43.1},{"id":"C0","vi":3,"X0":4328,"dy":0,"x":265.0,"y":128.5,"w":105.5,"h":137.5,"sx":490,"sy":0,"sw":211,"sh":275,"px":66.2,"py":34.8},{"id":"D0","vi":2,"X0":3555.2,"dy":-22,"x":893.5,"y":0.0,"w":157.0,"h":148.0,"sx":703,"sy":0,"sw":314,"sh":296,"px":72.5,"py":42.8},{"id":"D1","vi":2,"X0":3763,"dy":-22,"x":1094.5,"y":46.5,"w":110.5,"h":129.0,"sx":1019,"sy":0,"sw":221,"sh":258,"px":64.9,"py":43.4},{"id":"D2","vi":2,"X0":2626.2,"dy":-22,"x":129.5,"y":57.0,"w":130.0,"h":116.0,"sx":1242,"sy":0,"sw":260,"sh":232,"px":71.0,"py":34.6}];
   var N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
   var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
   var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,atlasTried=false;
@@ -2277,6 +2295,7 @@ var PH=(function(){
   var pc={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0}, tg={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0};
   var vel=0,idle=0,driftV=0,par={x:0,y:0,tx:0},ptr={x:0,y:0,has:false};
   var layer=null,zones=[],angs=[],pinOf={},navP=null,navN=null,v0u=0,lastReq='';
+  var uz=ZMIN,zA=null,zoomIn=null,zoomOut=null,pts={},pinch={on:false,d0:1,z0:1,X:0,Y:0};
   var acc=0,nfr=0;
 
   /* ---------- helpers ---------- */
@@ -2288,9 +2307,15 @@ var PH=(function(){
   function ease(k){return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2}
   function sstep(a,b,x){x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
   /* ex: how far below the photograph the view may slide (a phone's bottom sheet hides it) */
-  function clampY(c,ex){var s=bs()*c.z;c.fy=clamp(c.fy,VT+c.ay/s,IMH-VB+(ex||0)-(H-c.ay)/s)}
+  function groupOf(x){x=mod(x,RING);return x<GB[0]?0:x<GB[1]?1:x<GB[2]?2:x<GB[3]?3:0}
+  /* zooming out lets a little more sky in above and a good deal more floor below (the floor is drawn, not photographed, so it simply carries on) */
+  function clampY(c,ex){
+    var s=bs()*c.z,zo=clamp((ZMIN-c.z)/(ZMIN-ZLO),0,1);
+    var lo=VT-40*zo+c.ay/s,hi=IMH-VB+(ex||0)+260*zo-(H-c.ay)/s;
+    c.fy=lo<=hi?clamp(c.fy,lo,hi):(lo+hi)/2;
+  }
   /* each photograph is lifted or dropped as a whole so all four horizons sit on the same row: nothing is bent, so cornices and floor lines stay level */
-  function dyJS(vi,u){return HM-HZ[vi]}
+  function dyJS(vi,u){return 0}
 
   /* ---------- GL ---------- */
   var VS='#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}';
@@ -2300,9 +2325,8 @@ var PH=(function(){
   'uniform vec4 uL;           /* x = ring position under the anchor, y = focus row, z = device px per photo px, w = unwrapped index of slot 0 */\n'+
   'out vec4 o;\n'+
   'const vec2 IM=vec2(1288.,724.);\n'+
-  'const float SH=60.,SN=26.,HM=438.,HW=260.,FW=190.;\n'+
-  'const float HZ[4]=float[4](437.,420.,460.,438.);\n'+
-  '/* the floor is generated, not photographed: one round platform around the viewer, 16 walkways at equal angles, rings, and cloud between */\n'+
+  'const float HM=438.,NSP=19.;\n'+
+  '/* the floor is generated, not photographed: one round platform around the viewer, 19 walkways at equal angles (one per building), rings, and cloud between */\n'+
   'const float TAU=6.2831853,FP=819.99,RINGW=5152.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.014,TL=1.1;\n'+
   'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
   'vec2 flow(vec2 uv,float t){\n'+
@@ -2312,69 +2336,70 @@ var PH=(function(){
   '  float c1=cos(t*.40),s1=sin(t*.40),c2=cos(t*.66),s2=sin(t*.66);\n'+
   '  return (a.xy*c1+a.zw*s1)*2.6+(b.xy*c2+b.zw*s2)*1.3+vec2(sin(t*.21),.35*cos(t*.17))*.35;\n'+
   '}\n'+
-  'float dyv(int vi,float u){return HM-HZ[vi];}\n'+
-  'vec3 vsample(sampler2D im,sampler2D ax,int vi,float u,float Y,float lod){\n'+
-  '  float dy=dyv(vi,u);\n'+
-  '  float hz=(HZ[vi]+dy)/IM.y;\n'+
-  '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),Y-dy)/IM;\n'+
+  '/* the slices are cut from one panorama, so anything that moves pixels (the slide of depth, the drift of cloud) looks up the slice the moved pixel really belongs to: nothing tears at a cut */\n'+
+  'vec3 fetch(int s,float u,float Y,float inv){\n'+
+  '  vec2 uv=vec2(u,Y)/IM,gx=vec2(inv/IM.x,0.),gy=vec2(0.,inv/IM.y);\n'+
+  '  if(s==0) return textureGrad(uI0,uv,gx,gy).rgb;\n'+
+  '  if(s==1) return textureGrad(uI1,uv,gx,gy).rgb;\n'+
+  '  return textureGrad(uI2,uv,gx,gy).rgb;\n'+
+  '}\n'+
+  'vec3 vsample(int s,sampler2D ax,float u,float Y,float lod){\n'+
+  '  float hz=HM/IM.y;\n'+
+  '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),Y)/IM;\n'+
   '  vec4 a=textureLod(ax,uv,0.);\n'+
-  '  vec2 q=uv+uPar*(a.r-.2)*vec2(.014,.008)*uMot;\n'+
+  '  float Xg=mod((uL.w+float(s))*IM.x+u,RINGW);\n'+
+  '  vec2 xy=vec2(Xg/IM.x,Y/IM.y);\n'+
   '  float g=a.g*uMot;\n'+
   '  float sp=.55+.9*smoothstep(0.,hz,uv.y);\n'+
-  '  vec2 d=flow(uv,uT)*vec2(1.,.6)*8.*sp*g/IM;\n'+
-  '  float inv=exp2(lod)/uL.z;\n'+
-  '  vec3 col=textureGrad(im,q+d,vec2(inv/IM.x,0.),vec2(0.,inv/IM.y)).rgb;\n'+
+  '  vec2 sh=(uPar*(a.r-.2)*vec2(.014,.008)*uMot*IM)+flow(xy,uT)*vec2(1.,.6)*8.*sp*g;\n'+
+  '  float uu=u+sh.x,sw_=floor(uu/IM.x);\n'+
+  '  int s2=int(clamp(float(s)+sw_,0.,2.));\n'+
+  '  uu=clamp(uu-sw_*IM.x,.5,IM.x-.5);\n'+
+  '  vec3 col=fetch(s2,uu,clamp(Y+sh.y,.5,IM.y-.5),exp2(lod)/uL.z);\n'+
   '  /* low mist sliding along the horizon */\n'+
-  '  vec2 mp=vec2(uv.x*2.6-uT*.010,uv.y*7.);\n'+
-  '  float m=textureLod(uNz,mp+vec2(.31,.9),0.).x*.6+textureLod(uNz,mp*2.3+vec2(uT*.006,.4),0.).y*.4;\n'+
+  '  vec2 mp=vec2(xy.x*3.-uT*.010,uv.y*7.);\n'+
+  '  float m=textureLod(uNz,mp+vec2(.31,.9),0.).x*.6+textureLod(uNz,vec2(xy.x*6.+uT*.006,uv.y*16.1)+vec2(0.,.4),0.).y*.4;\n'+
   '  m=smoothstep(.40,.74,m)*exp(-pow((uv.y-(hz+.04))*7.,2.));\n'+
   '  col=mix(col,vec3(1.,.97,.92),m*.26*uMot);\n'+
   '  /* slow sheen and glints on the gold */\n'+
-  '  float sw=fract(uv.x*.55+uv.y*.3-uT*.035);\n'+
+  '  float sw=fract(xy.x*.5+uv.y*.3-uT*.035);\n'+
   '  float sheen=exp(-pow((sw-.5)/.05,2.));\n'+
-  '  float tw=smoothstep(.64,.92,textureLod(uNz,uv*IM*.011+vec2(uT*.012,uT*.008),0.).z);\n'+
+  '  float tw=smoothstep(.64,.92,textureLod(uNz,vec2(Xg,Y)*.012422+vec2(uT*.012,uT*.008),0.).z);\n'+
   '  col+=a.b*(sheen*.30+tw*.20)*vec3(1.,.82,.45)*uMot;\n'+
   '  return col;\n'+
   '}\n'+
   'vec3 slotCol(int s,float u,float Y,float lod){\n'+
-  '  int vi=int(mod(uVi+float(s),4.));\n'+
-  '  if(s==0) return vsample(uI0,uA0,vi,u,Y,lod);\n'+
-  '  if(s==1) return vsample(uI1,uA1,vi,u,Y,lod);\n'+
-  '  return vsample(uI2,uA2,vi,u,Y,lod);\n'+
+  '  if(s==0) return vsample(0,uA0,u,Y,lod);\n'+
+  '  if(s==1) return vsample(1,uA1,u,Y,lod);\n'+
+  '  return vsample(2,uA2,u,Y,lod);\n'+
   '}\n'+
-  '/* how far apart the two photographs are in broad colour where they meet, row by row */\n'+
-  'vec3 edgeDelta(int k,float Y){return slotCol(k+1,3.,Y,7.5)-slotCol(k,IM.x-3.,Y,7.5);}\n'+
   '#ifdef FLOOR\n'+
   'float maskAt(int s,float u,float Y){\n'+
-  '  int vi=int(mod(uVi+float(s),4.));\n'+
-  '  float hzv=HZ[vi],dy=HM-hzv;\n'+
-  '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),clamp(Y-dy,.5,IM.y-.5))/IM;\n'+
+  '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),clamp(Y,.5,IM.y-.5))/IM;\n'+
   '  float ar=(s==0)?textureLod(uA0,uv,0.).r:((s==1)?textureLod(uA1,uv,0.).r:textureLod(uA2,uv,0.).r);\n'+
-  '  vec2 q=uv+uPar*(ar-.2)*vec2(.014,.008)*uMot;\n'+
-  '  q=clamp(q,vec2(.0004),vec2(.9996));\n'+
-  '  float row=clamp(q.y*IM.y-(hzv-30.),.5,127.5);\n'+
+  '  vec2 sh=uPar*(ar-.2)*vec2(.014,.008)*uMot*IM;\n'+
+  '  float uu=u+sh.x,sw_=floor(uu/IM.x);\n'+
+  '  int s2=int(clamp(float(s)+sw_,0.,2.));\n'+
+  '  int vi=int(mod(uVi+float(s2),4.));\n'+
+  '  vec2 q=vec2(clamp((uu-sw_*IM.x)/IM.x,.0004,.9996),clamp((clamp(Y,.5,IM.y-.5)+sh.y)/IM.y,.0004,.9996));\n'+
+  '  float row=clamp(q.y*IM.y-(HM-30.),.5,127.5);\n'+
   '  return textureLod(uMk,vec2(q.x,(float(vi)*128.+row)/512.),0.).r;\n'+
   '}\n'+
   'vec3 imgAt(int s,float u,float Y,float lod){\n'+
-  '  int vi=int(mod(uVi+float(s),4.));\n'+
-  '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),Y-(HM-HZ[vi]))/IM;\n'+
+  '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),Y)/IM;\n'+
   '  float L=max(lod-log2(uL.z),0.);\n'+
   '  return (s==0)?textureLod(uI0,uv,L).rgb:((s==1)?textureLod(uI1,uv,L).rgb:textureLod(uI2,uv,L).rgb);\n'+
   '}\n'+
-  '/* a soft colour sample of the photographs (no drift, no glints), eased across the joins like the sky is */\n'+
+  '/* a soft colour sample of the panorama (no drift, no glints) */\n'+
   'vec3 lowAt(float Xq,float Yq,float lod){\n'+
   '  float rl=floor(Xq/IM.x)-uL.w;int ss=int(clamp(rl,0.,2.));\n'+
-  '  float uu=Xq-(uL.w+float(ss))*IM.x;\n'+
-  '  vec3 col=imgAt(ss,uu,Yq,lod);\n'+
-  '  if(ss>0&&uu<HW) col-=(imgAt(ss,3.,Yq,7.5)-imgAt(ss-1,IM.x-3.,Yq,7.5))*.5*(1.-smoothstep(0.,HW,uu));\n'+
-  '  else if(ss<2&&uu>IM.x-HW) col+=(imgAt(ss+1,3.,Yq,7.5)-imgAt(ss,IM.x-3.,Yq,7.5))*.5*(1.-smoothstep(0.,HW,IM.x-uu));\n'+
-  '  return col;\n'+
+  '  return imgAt(ss,Xq-(uL.w+float(ss))*IM.x,Yq,lod);\n'+
   '}\n'+
   'float hl(float d,float w){return 1.-smoothstep(w*.5-.5,w*.5+.5,d);}\n'+
   'vec3 floorCol(float X,float Y,float yy){\n'+
   '  float th=mod(X,RINGW)/FP,t=yy/FP,r=1./t,ps=1./uL.z;\n'+
   '  float fw=r*ps/FP,fr=r*r*ps/FP;\n'+
-  '  float sec=TAU/16.,ph=(th-THO)/sec,pj=floor(ph+.5);\n'+
+  '  float sec=TAU/NSP,ph=(th-THO)/sec,pj=floor(ph+.5),pjm=mod(pj,NSP);\n'+
   '  float lat=r*sin((ph-pj)*sec);\n'+
   '  float dS=(abs(lat)-WW)/fw,dP=(r-RP)/fr;\n'+
   '  float k0=clamp(floor(log2(r/6.4)),0.,3.),k1=min(k0+1.,3.);\n'+
@@ -2388,7 +2413,7 @@ var PH=(function(){
   '  /* polished marble: every slab is its own crop of the vein texture, with a gold hairline in each joint */\n'+
   '  float walk=(r>=RP&&abs(lat)<WW)?1.:0.;\n'+
   '  float ti=floor(r/TL),su=th/(sec*.5);\n'+
-  '  vec2 tid=vec2(ti,walk>.5?pj:floor(su));\n'+
+  '  vec2 tid=vec2(ti,walk>.5?pjm:floor(su));\n'+
   '  float h1=h21(tid+vec2(3.1,7.7)),h2=h21(tid.yx+vec2(11.3,5.9)),h3=h21(tid+vec2(5.5,1.3));\n'+
   '  vec2 tl=walk>.5?vec2(lat/TL+.5,fract(r/TL)):vec2(fract(su),fract(r/TL));\n'+
   '  if(h1>.5) tl.x=1.-tl.x;\n'+
@@ -2413,7 +2438,7 @@ var PH=(function(){
   '  float rin=RP,rout=6.4,bi=0.;\n'+
   '  if(r>=6.4){float kk=min(floor(log2(r/6.4)),3.);rin=6.4*exp2(kk)*1.07;rout=(kk<3.)?6.4*exp2(kk+1.):RIM;bi=kk+1.;}\n'+
   '  float yT=FP/rout,yB=FP/rin,fy=clamp((yy-yT)/(yB-yT),0.,1.);\n'+
-  '  vec2 cid=vec2(floor(ph),bi);\n'+
+  '  vec2 cid=vec2(mod(floor(ph),NSP),bi);\n'+
   '  float ci=floor(h21(cid*1.3+2.2)*5.99);\n'+
   '  if(h21(cid+9.1)>.5) fx=1.-fx;\n'+
   '  vec2 uvp=vec2(.04+.92*fx,.05+.90*fy)+.004*vec2(sin(uT*.31+fy*7.),cos(uT*.23+fx*6.))*uMot;\n'+
@@ -2435,39 +2460,10 @@ var PH=(function(){
   '  float rel=floor(X/IM.x)-uL.w;\n'+
   '  int s=int(clamp(rel,0.,2.));\n'+
   '  float u=X-(uL.w+float(s))*IM.x;\n'+
-  '  int sl=-1;float d=0.;\n'+
-  '  if(u<SH&&s>0){sl=s-1;d=u;}\n'+
-  '  else if(u>IM.x-SH&&s<2){sl=s;d=u-IM.x;}\n'+
-  '  vec3 c;float mk=0.;\n'+
-  '  if(sl<0){\n'+
-  '    c=slotCol(s,u,Y,0.);\n'+
+  '  vec3 c=slotCol(s,u,Y,0.);float mk=0.;\n'+
   '#ifdef FLOOR\n'+
-  '    if(Y>HM-2.) mk=maskAt(s,u,Y);\n'+
+  '  if(Y>HM-2.) mk=maskAt(s,u,Y);\n'+
   '#endif\n'+
-  '    /* ease each photograph toward its neighbour near the join so the sky does not step in brightness */\n'+
-  '    if(s>0&&u<HW) c-=edgeDelta(s-1,Y)*.5*(1.-smoothstep(0.,HW,u));\n'+
-  '    else if(s<2&&u>IM.x-HW) c+=edgeDelta(s,Y)*.5*(1.-smoothstep(0.,HW,IM.x-u));\n'+
-  '  }\n'+
-  '  else{\n'+
-  '    /* where two photographs meet, a bank of cloud rolls through: the broad colours of the two melt together over a wide stretch, the fine detail of one gives way to the other along a billowing edge */\n'+
-  '    float q=d/SH,aq=abs(q);\n'+
-  '    float n=textureLod(uNz,vec2(X*.0021,Y*.0036)+vec2(uT*.004,0.),0.).x-.5;\n'+
-  '    float wl=smoothstep(-1.,1.,q+n*.45*(1.-aq));\n'+
-  '    float fn=clamp(1.-abs(d)/SN,0.,1.);\n'+
-  '    float wh=smoothstep(-.65,.65,d/SN+n*.8*fn);\n'+
-  '    float lodN=4.6*fn*fn;\n'+
-  '    float ul=IM.x-abs(d),ur=abs(d);\n'+
-  '    vec3 lowL=slotCol(sl,ul,Y,5.),lowR=slotCol(sl+1,ur,Y,5.);\n'+
-  '    vec3 hD=edgeDelta(sl,Y)*.5*(1.-smoothstep(0.,HW,abs(d)));\n'+
-  '    vec3 dtL=slotCol(sl,ul,Y,lodN)-lowL,dtR=slotCol(sl+1,ur,Y,lodN)-lowR;\n'+
-  '    lowL+=hD;lowR-=hD;\n'+
-  '    c=mix(lowL,lowR,wl)+mix(dtL,dtR,wh);\n'+
-  '#ifdef FLOOR\n'+
-  '    if(Y>HM-2.) mk=mix(maskAt(sl,ul,Y),maskAt(sl+1,ur,Y),wl);\n'+
-  '#endif\n'+
-  '    float hz=.07*pow(clamp(1.-abs(d)/(SH*.5),0.,1.),1.6);\n'+
-  '    c=mix(c,mix((lowL+lowR)*.5,vec3(1.,.972,.93),.5),hz);\n'+
-  '  }\n'+
   '#ifdef FLOOR\n'+
   '  if(uFl>.5){float yy=Y-HM;if(yy>0.){float fa=smoothstep(0.,4.,yy)*(1.-mk);if(fa>.002) c=mix(c,floorCol(X,Y,yy),fa);}}\n'+
   '#endif\n'+
@@ -2614,8 +2610,8 @@ var PH=(function(){
     ATL.forEach(function(a,n){
       var b=mk('button','ph-zone ph-angel');b.type='button';b.setAttribute('aria-label','Angel. Tap for a blessing.');
       b.appendChild(mk('span','ph-spark'));
-      var g={a:a,el:b,on:false,glow:0,t:n*7.3,X:a.vi*IMW+a.x+a.px,Y:a.y+a.py,hx:0,hy:0,
-        vx:(n%2?-1:1)*(22+((n*13)%17)*1.2),by:a.y+a.py,ph:n*1.9,ph2:n*.77,fr:.52+((n*7)%5)*.05,fo:n*1.3,sc:.86+((n*5)%4)*.07,w:0,h:0};
+      var g={a:a,el:b,on:false,glow:0,t:n*7.3,X:a.X0,Y:a.y+a.py+a.dy,hx:0,hy:0,
+        vx:(n%2?-1:1)*(22+((n*13)%17)*1.2),by:a.y+a.py+a.dy,ph:n*1.9,ph2:n*.77,fr:.52+((n*7)%5)*.05,fo:n*1.3,sc:.86+((n*5)%4)*.07,w:0,h:0};
       g.hx=g.X;g.hy=g.Y;
       b.addEventListener('click',function(){
         if(!blessOK()) return;
@@ -2627,6 +2623,17 @@ var PH=(function(){
     navP=mk('button','ph-nav prev');navP.type='button';navP.addEventListener('click',function(){navigate(-1)});
     navN=mk('button','ph-nav next');navN.type='button';navN.addEventListener('click',function(){navigate(1)});
     tour.appendChild(navP);tour.appendChild(navN);
+    var zb=mk('div','ph-zoom');zb.setAttribute('role','group');zb.setAttribute('aria-label','Zoom');
+    zoomIn=mk('button','ph-zbtn in');zoomIn.type='button';zoomIn.setAttribute('aria-label','Zoom in');zoomIn.title='Zoom in';
+    zoomOut=mk('button','ph-zbtn out');zoomOut.type='button';zoomOut.setAttribute('aria-label','Zoom out');zoomOut.title='Zoom out';
+    zoomIn.addEventListener('click',function(){if(on&&!menuOpen&&currentId<0){hideTip();zoomBy(1.3)}});
+    zoomOut.addEventListener('click',function(){if(on&&!menuOpen&&currentId<0){hideTip();zoomBy(1/1.3)}});
+    zb.appendChild(zoomIn);zb.appendChild(zoomOut);tour.appendChild(zb);zoomState();
+    /* Safari on a Mac reports a trackpad pinch as gesture events; on touch screens the two-finger pinch above does the work */
+    var gz=1;
+    window.addEventListener('gesturestart',function(e){if(!on)return;e.preventDefault();gz=tg.z});
+    window.addEventListener('gesturechange',function(e){if(!on)return;e.preventDefault();if(pinch.on||currentId>=0||menuOpen)return;hideTip();setZoom(gz*e.scale,e.clientX||W/2,e.clientY||H/2,true)});
+    window.addEventListener('gestureend',function(e){if(on)e.preventDefault()});
     setNavLabels();
     layer.addEventListener('click',function(e){if(drag.moved){e.stopPropagation();e.preventDefault();drag.moved=false}},true);
     bindDrag(layer);bindDrag($('#drag'));
@@ -2644,13 +2651,12 @@ var PH=(function(){
   function placeZones(){
     var s=sc(),i,z;
     for(i=0;i<zones.length;i++){
-      z=zones[i];var p=z.p,xc=z.v*IMW+(p[1]+p[3])/2;
-      var x0=pc.ax+wrapD(z.v*IMW+p[1]-pc.cx)*s,w=(p[3]-p[1])*s,h=(p[4]-p[2])*s;
+      z=zones[i];var p=z.p;
+      var x0=pc.ax+wrapD(p[1]-pc.cx)*s,w=(p[3]-p[1])*s,h=(p[4]-p[2])*s;
       var vis=x0+w>-60&&x0<W+60;
       if(!vis){if(z.on){z.on=false;z.el.classList.remove('here','show')}continue}
       if(!z.on){z.on=true;z.el.classList.add('here');z.k=-1;(function(zz){setTimeout(function(){if(zz.on)zz.el.classList.add('show')},60)})(z)}
-      var dy=dyJS(z.v,(p[1]+p[3])/2);
-      var y0=pc.ay+(p[2]+dy-pc.fy)*s;
+      var y0=pc.ay+(p[2]-pc.fy)*s;
       setStyle(z,x0,y0,w,h);
       z.mark.style.left=((p[5]-p[1])*s).toFixed(1)+'px';z.mark.style.top=((p[6]-p[2])*s).toFixed(1)+'px';
     }
@@ -2667,7 +2673,7 @@ var PH=(function(){
       if(!reduce){
         g.t+=dt;g.X=wrap(g.X+g.vx*dt);
         g.Y=clamp(g.by+15*Math.sin(g.t*.63+g.ph)+34*Math.sin(g.t*.083+g.ph2),30,300);
-      }else{g.X=a.vi*IMW+a.x+a.px;g.Y=a.y+a.py}
+      }else{g.X=a.X0;g.Y=a.y+a.py+a.dy}
       var kk=s*g.sc,px=pc.ax+wrapD(g.X-pc.cx)*s,py=pc.ay+(g.Y-pc.fy)*s;
       var bw=a.w*kk,bh=a.h*kk,vis=px>-bw&&px<W+bw&&py>-bh&&py<H+bh;
       if(!vis){if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}
@@ -2722,7 +2728,7 @@ var PH=(function(){
   function focusFor(v,p){
     var bw=p[3]-p[1],bh=p[4]-p[2],cxl=(p[1]+p[3])/2,cy=(p[2]+p[4])/2-4,s0=bs(),a=freeArea();
     var z=clamp(Math.min(a.fw*.9/(bw*1.18*s0),a.h*.9/(bh*1.06*s0)),W>720?1.1:1.0,2.1);
-    var c={cx:v*IMW+cxl,fy:cy+dyJS(v,cxl),z:z,ax:a.ax,ay:a.ay};clampY(c,W>720?0:260);
+    var c={cx:cxl,fy:cy,z:z,ax:a.ax,ay:a.ay};clampY(c,W>720?0:260);
     return c;
   }
   function aim(c){
@@ -2730,9 +2736,9 @@ var PH=(function(){
     gotoOn=true;vel=0;driftV=0;idle=0;dirty=true;
   }
   function restTarget(){
-    tg.z=ZMIN;tg.ax=W/2;tg.ay=H/2;tg.fy=IMH/2;tg.cx=pc.cx;clampY(tg);dirty=true;
+    tg.z=uz;tg.ax=W/2;tg.ay=H/2;tg.fy=IMH/2;tg.cx=pc.cx;clampY(tg);dirty=true;
   }
-  function viewCentre(j){return {cx:j*IMW+IMW/2,fy:IMH/2,z:ZMIN,ax:W/2,ay:H/2}}
+  function viewCentre(j){var c={cx:GC[j],fy:IMH/2,z:uz,ax:W/2,ay:H/2};clampY(c);return c}
   function navigate(d){
     if(!on||menuOpen||currentId>=0) return;
     hideTip();
@@ -2778,30 +2784,73 @@ var PH=(function(){
     if(!on||menuOpen) return;
     if(e.key==='ArrowLeft'){navigate(-1);e.preventDefault()}
     else if(e.key==='ArrowRight'){navigate(1);e.preventDefault()}
+    else if(currentId<0&&(e.key==='+'||e.key==='=')){zoomBy(1.25);e.preventDefault()}
+    else if(currentId<0&&(e.key==='-'||e.key==='_')){zoomBy(1/1.25);e.preventDefault()}
+    else if(currentId<0&&e.key==='0'){setZoom(ZMIN,pc.ax,pc.ay,false);e.preventDefault()}
+  }
+
+  /* ---------- zoom ---------- */
+  /* the point of the ring under (mx,my) stays under it while the zoom settles, so you zoom into what you point at */
+  function applyAnchor(){
+    if(!zA) return;
+    var s=sc();
+    pc.cx=wrap(zA.X-(zA.mx-pc.ax)/s);pc.fy=zA.Y-(zA.my-pc.ay)/s;clampY(pc);
+    tg.cx=pc.cx;tg.fy=pc.fy;dirty=true;
+  }
+  function setZoom(nz,mx,my,now){
+    nz=clamp(nz,ZLO,ZHI);
+    var s=sc();
+    zA={X:pc.cx+(mx-pc.ax)/s,Y:pc.fy+(my-pc.ay)/s,mx:mx,my:my};
+    uz=tg.z=nz;gotoOn=false;gotoView=-1;vel=0;idle=0;dirty=true;
+    if(now){pc.z=nz;applyAnchor()}
+    zoomState();
+  }
+  function zoomBy(f,mx,my){if(mx==null){mx=pc.ax;my=pc.ay}setZoom(tg.z*f,mx,my,false)}
+  function zoomState(){
+    if(!zoomIn) return;
+    zoomIn.disabled=tg.z>=ZHI-.01;zoomOut.disabled=tg.z<=ZLO+.01;
+  }
+  function pinchStart(){
+    var k=Object.keys(pts);if(k.length<2) return;
+    var a=pts[k[0]],b=pts[k[1]],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,s=sc();
+    drag.on=false;drag.moved=true;$('#drag').classList.remove('grab');vel=0;gotoOn=false;gotoView=-1;idle=0;
+    pinch.on=true;pinch.d0=Math.max(20,Math.hypot(a.x-b.x,a.y-b.y));pinch.z0=tg.z;
+    pinch.X=pc.cx+(mx-pc.ax)/s;pinch.Y=pc.fy+(my-pc.ay)/s;
+  }
+  function pinchMove(){
+    var k=Object.keys(pts);if(k.length<2) return;
+    var a=pts[k[0]],b=pts[k[1]],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,d=Math.hypot(a.x-b.x,a.y-b.y);
+    var nz=clamp(pinch.z0*d/pinch.d0,ZLO,ZHI);
+    uz=tg.z=pc.z=nz;zA={X:pinch.X,Y:pinch.Y,mx:mx,my:my};applyAnchor();idle=0;zoomState();
   }
 
   /* ---------- dragging, swiping and the wheel ---------- */
-  var drag={on:false,id:-1,x0:0,lx:0,moved:false,hist:[]};
+  var drag={on:false,id:-1,x0:0,y0:0,lx:0,ly:0,moved:false,hist:[]};
   function bindDrag(el){
     el.addEventListener('pointerdown',function(e){
       if(!on||currentId>=0||menuOpen) return;
       if(e.pointerType==='mouse'&&e.button!==0) return;
-      drag.on=true;drag.id=e.pointerId;drag.x0=drag.lx=e.clientX;drag.moved=false;drag.hist=[[performance.now(),e.clientX]];
-      idle=0;hideTip();hideBlessing();
+      pts[e.pointerId]={x:e.clientX,y:e.clientY};idle=0;hideTip();hideBlessing();
+      if(Object.keys(pts).length>=2){pinchStart();return}
+      drag.on=true;drag.id=e.pointerId;drag.x0=drag.lx=e.clientX;drag.y0=drag.ly=e.clientY;drag.moved=false;drag.hist=[[performance.now(),e.clientX]];
     });
     el.addEventListener('pointermove',function(e){
       if(e.pointerType==='mouse'){ptr.x=e.clientX/W-.5;ptr.y=e.clientY/H-.5;ptr.has=true}
+      if(pts[e.pointerId]){pts[e.pointerId].x=e.clientX;pts[e.pointerId].y=e.clientY}
+      if(pinch.on){pinchMove();return}
       if(!drag.on||e.pointerId!==drag.id) return;
-      var dx=e.clientX-drag.lx;drag.lx=e.clientX;
+      var dx=e.clientX-drag.lx,dy=e.clientY-drag.ly;drag.lx=e.clientX;drag.ly=e.clientY;
       if(!drag.moved){
-        if(Math.abs(e.clientX-drag.x0)<8) return;
+        if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<8) return;
         drag.moved=true;gotoOn=false;gotoView=-1;vel=0;try{el.setPointerCapture(e.pointerId)}catch(_){}
         $('#drag').classList.add('grab');
       }
-      var s=sc();pc.cx=wrap(pc.cx-dx/s);tg.cx=pc.cx;dirty=true;idle=0;
+      var s=sc();pc.cx=wrap(pc.cx-dx/s);pc.fy-=dy/s;clampY(pc);tg.cx=pc.cx;tg.fy=pc.fy;dirty=true;idle=0;
       var t=performance.now();drag.hist.push([t,e.clientX]);while(drag.hist.length>2&&t-drag.hist[0][0]>110)drag.hist.shift();
     });
     function up(e){
+      delete pts[e.pointerId];
+      if(pinch.on){if(Object.keys(pts).length<2){pinch.on=false;zA=null;setTimeout(function(){drag.moved=false},60)}return}
       if(!drag.on||e.pointerId!==drag.id) return;
       drag.on=false;$('#drag').classList.remove('grab');
       if(drag.moved){
@@ -2818,10 +2867,14 @@ var PH=(function(){
     el.addEventListener('wheel',function(e){
       if(!on||currentId>=0||menuOpen) return;
       e.preventDefault();
-      var d=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
-      if(e.deltaMode===1)d*=32;
-      gotoOn=false;gotoView=-1;idle=0;hideTip();
-      vel=clamp(vel+d*1.5/sc(),-900,900);dirty=true;
+      var dx=e.deltaX,dy=e.deltaY;
+      if(e.deltaMode===1){dx*=32;dy*=32}else if(e.deltaMode===2){dx*=H;dy*=H}
+      hideTip();
+      /* a trackpad pinch arrives as a wheel with ctrl held; a plain wheel zooms too; a sideways swipe (or shift + wheel) turns the ring */
+      if(e.ctrlKey){zoomBy(Math.exp(-dy*.011),e.clientX,e.clientY);return}
+      if(e.shiftKey&&Math.abs(dx)<Math.abs(dy)){dx=dy;dy=0}
+      if(Math.abs(dx)>Math.abs(dy)){gotoOn=false;gotoView=-1;idle=0;vel=clamp(vel+dx*1.5/sc(),-900,900);dirty=true}
+      else zoomBy(Math.exp(-dy*.0017),e.clientX,e.clientY);
     },{passive:false});
   }
 
@@ -2882,10 +2935,11 @@ var PH=(function(){
       if(Math.abs(driftV)>.05){pc.cx=wrap(pc.cx+driftV*dt);moved=true}
       tg.cx=pc.cx;
     }
+    if(zA&&!pinch.on){applyAnchor();if(pc.z===tg.z)zA=null}
     tg.cx=pc.cx+wrapD(tg.cx-pc.cx);
-    if(!drag.on) clampY(pc,(currentId>=0&&W<=720)?260:0);
+    if(!drag.on&&!pinch.on) clampY(pc,(currentId>=0&&W<=720)?260:0);
     if(!moved&&camK<3.3) camK=Math.min(3.4,camK+dt*2);
-    var c=Math.floor(pc.cx/IMW)%N;
+    var c=groupOf(pc.cx);
     if(c!==cur){cur=c;setActiveGroup(cur);setNavLabels()}
     if(++mcount>=20||v0u!==lastV){mcount=0;lastV=v0u;manage()}
     /* parallax: slow sway everywhere, pointer on top */
@@ -2908,14 +2962,14 @@ var PH=(function(){
   /* ---------- entering and leaving ---------- */
   function enter(){
     build();
-    on=true;cur=0;tok++;T=0;drag.on=false;gotoOn=false;gotoView=-1;vel=0;driftV=0;idle=0;lastV=-99;
+    on=true;cur=0;uz=ZMIN;zA=null;pinch.on=false;pts={};tok++;T=0;drag.on=false;gotoOn=false;gotoView=-1;vel=0;driftV=0;idle=0;lastV=-99;
     setActiveGroup(0);setNavLabels();
     W=window.innerWidth;H=window.innerHeight;
     resize();
-    restTarget();tg.cx=IMW/2;
-    pc.cx=IMW/2;pc.fy=tg.fy;pc.ax=tg.ax;pc.ay=tg.ay;pc.z=ZMIN*1.2;camK=1.5;dirty=true;
-    angs.forEach(function(g){g.X=g.a.vi*IMW+g.a.x+g.a.px;g.Y=g.a.y+g.a.py;g.t=g.t%6283});
-    $('#tip').textContent=(W>720?'Drag or scroll to look all the way around. Click a glowing marker to open a page. Tap an angel for a blessing.':'Swipe to look all the way around. Tap a marker to open a page. Tap an angel for a blessing.');
+    restTarget();tg.cx=GC[0];
+    pc.cx=GC[0];pc.fy=tg.fy;pc.ax=tg.ax;pc.ay=tg.ay;pc.z=Math.min(ZHI,ZMIN*1.2);camK=1.5;dirty=true;
+    angs.forEach(function(g){g.X=g.a.X0;g.Y=g.a.y+g.a.py+g.a.dy;g.t=g.t%6283});
+    $('#tip').textContent=(W>720?'Drag to look all the way around. Scroll or pinch to zoom. Click a glowing marker to open a page. Tap an angel for a blessing.':'Swipe to look around, pinch to zoom. Tap a marker to open a page. Tap an angel for a blessing.');
     panel.classList.remove('left');
     zones.concat(angs).forEach(function(z){z.on=false;z.el.classList.remove('here','show','current')});
     manage();loadAtlas();
