@@ -2271,7 +2271,7 @@ var PH=(function(){
   /* angels lifted out of the photographs: vi = which photograph, x,y,w,h = where it hung (photo px), s* = place on the atlas, px,py = body centre / shoulder */
   var ATL=[{"id":"A0","vi":0,"x":313.5,"y":24.0,"w":146.5,"h":146.5,"sx":0,"sy":0,"sw":293,"sh":293,"px":83.9,"py":44.6},{"id":"A1","vi":0,"x":466.5,"y":110.0,"w":96.5,"h":146.5,"sx":295,"sy":0,"sw":193,"sh":293,"px":47.2,"py":43.1},{"id":"C0","vi":3,"x":265.0,"y":128.5,"w":105.5,"h":137.5,"sx":490,"sy":0,"sw":211,"sh":275,"px":66.2,"py":34.8},{"id":"D0","vi":2,"x":893.5,"y":0.0,"w":157.0,"h":148.0,"sx":703,"sy":0,"sw":314,"sh":296,"px":72.5,"py":42.8},{"id":"D1","vi":2,"x":1094.5,"y":46.5,"w":110.5,"h":129.0,"sx":1019,"sy":0,"sw":221,"sh":258,"px":64.9,"py":43.4},{"id":"D2","vi":2,"x":129.5,"y":57.0,"w":130.0,"h":116.0,"sx":1242,"sy":0,"sw":260,"sh":232,"px":71.0,"py":34.6}];
   var N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
-  var $c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
+  var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
   var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,atlasTried=false;
   var cur=0,T=0,camK=3.4,dirty=true,tok=0,gotoOn=false,gotoView=-1;
   var pc={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0}, tg={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0};
@@ -2295,7 +2295,7 @@ var PH=(function(){
   /* ---------- GL ---------- */
   var VS='#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}';
   var FS='#version 300 es\nprecision highp float;\n'+
-  'uniform sampler2D uI0,uA0,uI1,uA1,uI2,uA2,uNz,uCl,uMb,uMk;\n'+
+  'uniform sampler2D uI0,uA0,uI1,uA1,uI2,uA2,uNz,uPk,uMb,uMk;\n'+
   'uniform vec2 uRes,uO,uPar;uniform float uT,uMot,uWhite,uVi,uFl;\n'+
   'uniform vec4 uL;           /* x = ring position under the anchor, y = focus row, z = device px per photo px, w = unwrapped index of slot 0 */\n'+
   'out vec4 o;\n'+
@@ -2303,7 +2303,7 @@ var PH=(function(){
   'const float SH=60.,SN=26.,HM=438.,HW=260.,FW=190.;\n'+
   'const float HZ[4]=float[4](437.,420.,460.,438.);\n'+
   '/* the floor is generated, not photographed: one round platform around the viewer, 16 walkways at equal angles, rings, and cloud between */\n'+
-  'const float TAU=6.2831853,FP=819.99,RINGW=5152.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.022,CD=6.5,MT=9.,CT=56.;\n'+
+  'const float TAU=6.2831853,FP=819.99,RINGW=5152.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.014,TL=1.1;\n'+
   'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
   'vec2 flow(vec2 uv,float t){\n'+
   '  vec2 p=uv*vec2(1.,.5625);\n'+
@@ -2344,14 +2344,16 @@ var PH=(function(){
   '}\n'+
   '/* how far apart the two photographs are in broad colour where they meet, row by row */\n'+
   'vec3 edgeDelta(int k,float Y){return slotCol(k+1,3.,Y,7.5)-slotCol(k,IM.x-3.,Y,7.5);}\n'+
+  '#ifdef FLOOR\n'+
   'float maskAt(int s,float u,float Y){\n'+
   '  int vi=int(mod(uVi+float(s),4.));\n'+
-  '  float dy=HM-HZ[vi];\n'+
+  '  float hzv=HZ[vi],dy=HM-hzv;\n'+
   '  vec2 uv=vec2(clamp(u,.5,IM.x-.5),clamp(Y-dy,.5,IM.y-.5))/IM;\n'+
   '  float ar=(s==0)?textureLod(uA0,uv,0.).r:((s==1)?textureLod(uA1,uv,0.).r:textureLod(uA2,uv,0.).r);\n'+
   '  vec2 q=uv+uPar*(ar-.2)*vec2(.014,.008)*uMot;\n'+
   '  q=clamp(q,vec2(.0004),vec2(.9996));\n'+
-  '  return textureLod(uMk,vec2(q.x,(float(vi)+q.y)*.25),0.).r;\n'+
+  '  float row=clamp(q.y*IM.y-(hzv-30.),.5,127.5);\n'+
+  '  return textureLod(uMk,vec2(q.x,(float(vi)*128.+row)/512.),0.).r;\n'+
   '}\n'+
   'vec3 imgAt(int s,float u,float Y,float lod){\n'+
   '  int vi=int(mod(uVi+float(s),4.));\n'+
@@ -2368,47 +2370,65 @@ var PH=(function(){
   '  else if(ss<2&&uu>IM.x-HW) col+=(imgAt(ss+1,3.,Yq,7.5)-imgAt(ss,IM.x-3.,Yq,7.5))*.5*(1.-smoothstep(0.,HW,IM.x-uu));\n'+
   '  return col;\n'+
   '}\n'+
+  'float hl(float d,float w){return 1.-smoothstep(w*.5-.5,w*.5+.5,d);}\n'+
   'vec3 floorCol(float X,float Y,float yy){\n'+
   '  float th=mod(X,RINGW)/FP,t=yy/FP,r=1./t,ps=1./uL.z;\n'+
   '  float fw=r*ps/FP,fr=r*r*ps/FP;\n'+
-  '  float sec=TAU/16.;\n'+
-  '  float a=(fract((th-THO)/sec+.5)-.5)*sec;\n'+
-  '  float dS=(abs(r*sin(a))-WW)/fw;\n'+
-  '  float dP=(r-RP)/fr;\n'+
+  '  float sec=TAU/16.,ph=(th-THO)/sec,pj=floor(ph+.5);\n'+
+  '  float lat=r*sin((ph-pj)*sec);\n'+
+  '  float dS=(abs(lat)-WW)/fw,dP=(r-RP)/fr;\n'+
   '  float k0=clamp(floor(log2(r/6.4)),0.,3.),k1=min(k0+1.,3.);\n'+
   '  float ra=6.4*exp2(k0),rb=6.4*exp2(k1);\n'+
   '  float dR=min(max(ra-r,r-ra*1.07)/fr,max(rb-r,r-rb*1.07)/fr);\n'+
   '  float D=max(min(min(dS,dP),dR),(r-RIM)/fr);\n'+
-  '  float gw=clamp((dS<=min(dP,dR))?GE/fw:GE*2./fr,1.15,7.);\n'+
+  '  float gw=clamp((dS<=min(dP,dR))?GE/fw:GE*2./fr,1.05,5.);\n'+
   '  float q=-D,cov=clamp(.5+q,0.,1.);\n'+
   '  float gold=cov*(1.-clamp(q-gw+.5,0.,1.));\n'+
-  '  vec3 hzc=max(lowAt(X,HM-18.,6.),vec3(.80,.78,.74));   /* dark trunks and columns at the horizon must not stripe the floor */\n'+
-  '  /* marble */\n'+
-  '  vec2 wd=vec2(sin(th),cos(th));\n'+
-  '  float lodm=clamp(log2(max(fw,fr)*1024./MT),0.,10.);\n'+
-  '  vec3 mb=textureLod(uMb,wd*r/MT,lodm).rgb;mb=(mb-.88)*1.25+.88;\n'+
-  '  float kF=.10+.55*pow(clamp(1.-yy/150.,0.,1.),2.4);\n'+
+  '  vec3 hzc=max(lowAt(X,HM-18.,6.),vec3(.80,.78,.74));\n'+
+  '  /* polished marble: every slab is its own crop of the vein texture, with a gold hairline in each joint */\n'+
+  '  float walk=(r>=RP&&abs(lat)<WW)?1.:0.;\n'+
+  '  float ti=floor(r/TL),su=th/(sec*.5);\n'+
+  '  vec2 tid=vec2(ti,walk>.5?pj:floor(su));\n'+
+  '  float h1=h21(tid+vec2(3.1,7.7)),h2=h21(tid.yx+vec2(11.3,5.9)),h3=h21(tid+vec2(5.5,1.3));\n'+
+  '  vec2 tl=walk>.5?vec2(lat/TL+.5,fract(r/TL)):vec2(fract(su),fract(r/TL));\n'+
+  '  if(h1>.5) tl.x=1.-tl.x;\n'+
+  '  if(h2>.5) tl.y=1.-tl.y;\n'+
+  '  vec2 uvm=clamp(tl,.004,.996)*.25+vec2(floor(h1*3.99),floor(h2*3.99))*.25;\n'+
+  '  float lodm=clamp(log2(max(fw,fr)*512./TL),0.,9.);\n'+
+  '  vec3 mb=textureLod(uMb,uvm,lodm).rgb*(.985+.03*h3)*vec3(1.+.012*(h3-.5),1.,1.-.012*(h3-.5));\n'+
+  '  float kF=.15+.50*pow(clamp(1.-yy/170.,0.,1.),2.2);\n'+
   '  vec3 rf=lowAt(X,2.*(HM+7.)-Y,2.+clamp(yy*.016,0.,3.));\n'+
-  '  vec3 mcol=mix(mb*vec3(.99,.97,.95),rf,kF*.8);\n'+
-  '  float sp=2.*WW/fr,sq=abs(fract(r/(2.*WW)+.5)-.5)*sp;\n'+
-  '  mcol=mix(mcol,vec3(.74,.66,.52),(1.-smoothstep(.4,1.3,sq))*smoothstep(6.,16.,sp)*.24);\n'+
+  '  vec3 mcol=mix(mb,rf,kF*.85)+vec3(.045,.036,.018)*exp(-yy/70.);\n'+
+  '  /* gold hairlines: slab joints (rings of equal radius, rays at equal angle) and the edge between walkway and bridge */\n'+
+  '  float jr=abs(fract(r/TL+.5)-.5)*TL/fr,spj=TL/fr;\n'+
+  '  float jl=hl(jr,max(.85,.008/fr))*smoothstep(5.,12.,spj);\n'+
+  '  float ju=(r<RP)?hl(abs(fract(su+.5)-.5)*(sec*.5*r)/fw,max(.85,.008/fw)):0.;\n'+
+  '  float je=(r>=RP&&dR<0.)?hl(abs(abs(lat)-WW)/fw,max(.85,.008/fw)):0.;\n'+
+  '  float jt=clamp(max(max(jl,ju),je),0.,1.)*.5;\n'+
   '  vec3 gc=vec3(.93,.74,.36)*(.92+.12*kF);\n'+
-  '  mcol=mix(mcol,gc,gold);\n'+
-  '  /* cloud far below the gaps */\n'+
-  '  float rc=(1.+CD)/t,fc=rc*rc*ps/((1.+CD)*FP);\n'+
-  '  vec2 wc=wd*rc+vec2(uT*.25,uT*.08)*uMot;\n'+
-  '  float lodc=clamp(log2(fc*2048./CT),0.,11.);\n'+
-  '  vec3 cl=textureLod(uCl,wc/CT,lodc).rgb,cm=textureLod(uCl,vec2(.5),11.).rgb;\n'+
+  '  mcol=mix(mcol,gc,max(gold,jt));\n'+
+  '  /* the photographed cloud, rectified, seen through each opening */\n'+
+  '  float wl=ph-floor(ph),e=asin(min(WW/r,.999))/sec;\n'+
+  '  float fx=clamp((wl-e)/(1.-2.*e),0.,1.);\n'+
+  '  float rin=RP,rout=6.4,bi=0.;\n'+
+  '  if(r>=6.4){float kk=min(floor(log2(r/6.4)),3.);rin=6.4*exp2(kk)*1.07;rout=(kk<3.)?6.4*exp2(kk+1.):RIM;bi=kk+1.;}\n'+
+  '  float yT=FP/rout,yB=FP/rin,fy=clamp((yy-yT)/(yB-yT),0.,1.);\n'+
+  '  vec2 cid=vec2(floor(ph),bi);\n'+
+  '  float ci=floor(h21(cid*1.3+2.2)*5.99);\n'+
+  '  if(h21(cid+9.1)>.5) fx=1.-fx;\n'+
+  '  vec2 uvp=vec2(.04+.92*fx,.05+.90*fy)+.004*vec2(sin(uT*.31+fy*7.),cos(uT*.23+fx*6.))*uMot;\n'+
+  '  vec2 cuv=(vec2(mod(ci,4.),floor(ci/4.))+clamp(uvp,.02,.98))*vec2(.25,.5);\n'+
+  '  float tx=512.*ps/(FP*sec*max(1.-2.*e,.05)),ty=288.*ps/max(yB-yT,1.);\n'+
+  '  vec3 pk=textureLod(uPk,cuv,clamp(log2(max(max(tx,ty),1.)),0.,4.)).rgb;\n'+
   '  float nr=smoothstep(0.,260.,yy);\n'+
-  '  float lz=dot(hzc,vec3(.30,.59,.11));\n'+
-  '  float ll=pow(dot(cl,vec3(.30,.59,.11))/dot(cm,vec3(.30,.59,.11)),1.5);\n'+
-  '  vec3 gapN=min(mix(vec3(.975,.94,.885),hzc*1.12,.45),vec3(1.))*ll*mix(vec3(.94,.955,1.),vec3(1.),smoothstep(.72,1.,ll))*mix(1.,.97,nr);\n'+
-  '  vec3 gap=mix(hzc*1.05,gapN,smoothstep(4.,80.,yy));\n'+
-  '  gap*=1.-.16*exp(-max(D,0.)/7.);\n'+
+  '  pk=clamp((pk-.58)*1.28+.64,0.,1.);\n'+
+  '  vec3 gap=mix(hzc*1.05,pk*mix(1.,.98,nr),smoothstep(3.,26.,yy));\n'+
+  '  gap*=1.-.12*exp(-max(D,0.)/7.);\n'+
   '  vec3 col=mix(gap,mcol,cov);\n'+
   '  float haze=.6*(1.-smoothstep(3.,40.,yy));\n'+
   '  return mix(col,hzc,haze);\n'+
   '}\n'+
+  '#endif\n'+
   'void main(){\n'+
   '  vec2 f=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);\n'+
   '  float X=uL.x+(f.x-uO.x)/uL.z, Y=uL.y+(f.y-uO.y)/uL.z;\n'+
@@ -2421,7 +2441,9 @@ var PH=(function(){
   '  vec3 c;float mk=0.;\n'+
   '  if(sl<0){\n'+
   '    c=slotCol(s,u,Y,0.);\n'+
-  '    if(uFl>.5&&Y>HM-2.) mk=maskAt(s,u,Y);\n'+
+  '#ifdef FLOOR\n'+
+  '    if(Y>HM-2.) mk=maskAt(s,u,Y);\n'+
+  '#endif\n'+
   '    /* ease each photograph toward its neighbour near the join so the sky does not step in brightness */\n'+
   '    if(s>0&&u<HW) c-=edgeDelta(s-1,Y)*.5*(1.-smoothstep(0.,HW,u));\n'+
   '    else if(s<2&&u>IM.x-HW) c+=edgeDelta(s,Y)*.5*(1.-smoothstep(0.,HW,IM.x-u));\n'+
@@ -2440,11 +2462,15 @@ var PH=(function(){
   '    vec3 dtL=slotCol(sl,ul,Y,lodN)-lowL,dtR=slotCol(sl+1,ur,Y,lodN)-lowR;\n'+
   '    lowL+=hD;lowR-=hD;\n'+
   '    c=mix(lowL,lowR,wl)+mix(dtL,dtR,wh);\n'+
-  '    if(uFl>.5&&Y>HM-2.) mk=mix(maskAt(sl,ul,Y),maskAt(sl+1,ur,Y),wl);\n'+
+  '#ifdef FLOOR\n'+
+  '    if(Y>HM-2.) mk=mix(maskAt(sl,ul,Y),maskAt(sl+1,ur,Y),wl);\n'+
+  '#endif\n'+
   '    float hz=.07*pow(clamp(1.-abs(d)/(SH*.5),0.,1.),1.6);\n'+
   '    c=mix(c,mix((lowL+lowR)*.5,vec3(1.,.972,.93),.5),hz);\n'+
   '  }\n'+
+  '#ifdef FLOOR\n'+
   '  if(uFl>.5){float yy=Y-HM;if(yy>0.){float fa=smoothstep(0.,4.,yy)*(1.-mk);if(fa>.002) c=mix(c,floorCol(X,Y,yy),fa);}}\n'+
+  '#endif\n'+
   '  c=mix(c,vec3(1.,.972,.93),uWhite);\n'+
   '  c+=(h21(gl_FragCoord.xy+fract(uT))-.5)/255.;\n'+
   '  o=vec4(c,1.);\n'+
@@ -2486,16 +2512,25 @@ var PH=(function(){
     $c=$('#ph');
     try{gl=$c.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'high-performance'})}catch(e){gl=null}
     if(!gl){failed=true;return false}
-    var vs=compile(gl.VERTEX_SHADER,VS),fs=compile(gl.FRAGMENT_SHADER,FS);
-    if(!vs||!fs){gl=null;failed=true;return false}
-    prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
-    if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){gl=null;failed=true;return false}
+    var vs=compile(gl.VERTEX_SHADER,VS),fs=null;
+    /* the generated floor is tried first; a device that cannot build it keeps the photographed floors instead of losing the whole hub */
+    var tryFloor=true;try{tryFloor=!sessionStorage.getItem('ph-nofloor')}catch(e){}
+    for(var pass=0;pass<2&&vs;pass++){
+      var useF=tryFloor&&pass===0;
+      fs=compile(gl.FRAGMENT_SHADER,useF?FS.replace('precision highp float;\n','precision highp float;\n#define FLOOR 1\n'):FS);
+      if(!fs){if(!tryFloor)break;continue}
+      prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
+      if(gl.getProgramParameter(prog,gl.LINK_STATUS)){floorOn=useF;break}
+      prog=null;fs=null;
+      if(!tryFloor)break;
+    }
+    if(!vs||!fs||!prog){gl=null;failed=true;return false}
     gl.useProgram(prog);
-    ['uI0','uA0','uI1','uA1','uI2','uA2','uNz','uCl','uMb','uMk','uFl','uRes','uO','uT','uMot','uWhite','uVi','uL','uPar'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
-    gl.uniform1i(U.uI0,0);gl.uniform1i(U.uA0,1);gl.uniform1i(U.uI1,2);gl.uniform1i(U.uA1,3);gl.uniform1i(U.uI2,4);gl.uniform1i(U.uA2,5);gl.uniform1i(U.uNz,6);gl.uniform1i(U.uCl,7);gl.uniform1i(U.uMb,8);gl.uniform1i(U.uMk,9);
+    ['uI0','uA0','uI1','uA1','uI2','uA2','uNz','uPk','uMb','uMk','uFl','uRes','uO','uT','uMot','uWhite','uVi','uL','uPar'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
+    gl.uniform1i(U.uI0,0);gl.uniform1i(U.uA0,1);gl.uniform1i(U.uI1,2);gl.uniform1i(U.uA1,3);gl.uniform1i(U.uI2,4);gl.uniform1i(U.uA2,5);gl.uniform1i(U.uNz,6);gl.uniform1i(U.uPk,7);gl.uniform1i(U.uMb,8);gl.uniform1i(U.uMk,9);
     gl.activeTexture(gl.TEXTURE6);nzTex=makeNoise();
     var vao=gl.createVertexArray();gl.bindVertexArray(vao);
-    $c.addEventListener('webglcontextlost',function(e){e.preventDefault();failed=true;ready=false;if(on)bail()});
+    $c.addEventListener('webglcontextlost',function(e){e.preventDefault();failed=true;ready=false;if(floorOn){try{sessionStorage.setItem('ph-nofloor','1')}catch(x){}}if(on)bail()});
     return true;
   }
   function bail(){
@@ -2522,8 +2557,9 @@ var PH=(function(){
   function upTexR(unit,img){var t=upTex(unit,img,true);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);return t}
   function loadFloor(){
     if(flP) return flP;
-    flP=Promise.all([loadImg(BASE+'clouds.jpg'),loadImg(BASE+'marble.jpg'),loadImg(BASE+'mask.png')]).then(function(r){
-      upTexR(7,r[0]);upTexR(8,r[1]);upTex(9,r[2],true);flOK=true;dirty=true;
+    if(!floorOn){flP=Promise.resolve();return flP}
+    flP=Promise.all([loadImg(BASE+'pockets.jpg'),loadImg(BASE+'marble.jpg'),loadImg(BASE+'mask.png')]).then(function(r){
+      upTex(7,r[0],true);upTexR(8,r[1]);upTex(9,r[2],true);flOK=true;dirty=true;
     }).catch(function(){flOK=false});
     return flP;
   }
