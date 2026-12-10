@@ -2339,15 +2339,15 @@ var PH=(function(){
   'vec2 flow(vec2 uv,float t){\n'+
   '  vec2 p=uv*vec2(1.,.5625);\n'+
   '  vec4 a=textureLod(uNz,p*1.0+vec2(.13,.71),0.)-.5;\n'+
-  '  vec4 b=textureLod(uNz,p*2.6+vec2(.57,.23),0.)-.5;\n'+
+  '  vec4 b=textureLod(uNz,p*2.5+vec2(.57,.23),0.)-.5;\n'+
   '  float c1=cos(t*.40),s1=sin(t*.40),c2=cos(t*.66),s2=sin(t*.66);\n'+
   '  return (a.xy*c1+a.zw*s1)*2.6+(b.xy*c2+b.zw*s2)*1.3+vec2(sin(t*.21),.35*cos(t*.17))*.35;\n'+
   '}\n'+
-  '/* a steady breeze that eases to and fro over a minute or two (no seam, no doubled image, nothing that resets): every height lags the one below it and each stretch of sky has its own phase, so layers slide past one another like real cloud */\n'+
+  '/* a steady breeze that eases to and fro over a minute or two (every phase below repeats exactly once round the ring, so nothing jumps where the ring closes; no seam, no doubled image, nothing that resets): every height lags the one below it and each stretch of sky has its own phase, so layers slide past one another like real cloud */\n'+
   'vec2 wind(vec2 xy,float sp){\n'+
   '  float ph=xy.y*2.1,t=uT;\n'+
-  '  float wx=sin(t*.150+ph+xy.x*.9)+.5*sin(t*.083+1.3+ph*.6+xy.x*.4);\n'+
-  '  float wy=.35*sin(t*.101+2.1+xy.x*1.3)+.2*sin(t*.190+ph);\n'+
+  '  float wx=sin(t*.150+ph+xy.x*1.5708)+.5*sin(t*.083+1.3+ph*.6+xy.x*3.1416);\n'+
+  '  float wy=.35*sin(t*.101+2.1+xy.x*1.5708)+.2*sin(t*.190+ph);\n'+
   '  return vec2(wx*44.,wy*10.)*sp;\n'+
   '}\n'+
   '/* the slices are cut from one panorama, so anything that moves pixels (the slide of depth, the drift of cloud) looks up the slice the moved pixel really belongs to: nothing tears at a cut */\n'+
@@ -2356,6 +2356,14 @@ var PH=(function(){
   '  if(s==0) return textureGrad(uI0,uv,gx,gy).rgb;\n'+
   '  if(s==1) return textureGrad(uI1,uv,gx,gy).rgb;\n'+
   '  return textureGrad(uI2,uv,gx,gy).rgb;\n'+
+  '}\n'+
+  '/* the drift weight (G of the depth map) at a moved pixel: read from the slice that pixel really falls in, the same way the colour is, or the two sides of a cut would be moved by different amounts */\n'+
+  'float gAt(int s,float u,float Y){\n'+
+  '  float sw_=floor(u/IM.x);int s2=int(clamp(float(s)+sw_,0.,2.));\n'+
+  '  vec2 uv=vec2(clamp(u-sw_*IM.x,.5,IM.x-.5),clamp(Y,.5,IM.y-.5))/IM;\n'+
+  '  if(s2==0) return textureLod(uA0,uv,0.).g;\n'+
+  '  if(s2==1) return textureLod(uA1,uv,0.).g;\n'+
+  '  return textureLod(uA2,uv,0.).g;\n'+
   '}\n'+
   'vec3 vsample(int s,sampler2D ax,float u,float Y,float lod){\n'+
   '  float hz=HM/IM.y;\n'+
@@ -2369,7 +2377,7 @@ var PH=(function(){
   '  vec2 sh=uPar*(a.r-.2)*vec2(.014,.008)*uMot*IM;\n'+
   '  if(g>.004){\n'+
   '    vec2 dw=wind(xy,sp)+flow(xy,uT*1.25)*vec2(1.,.6)*7.5*sp;\n'+
-  '    float g2=textureLod(ax,vec2(clamp(u+dw.x*g,.5,IM.x-.5),clamp(Y+dw.y*g,.5,IM.y-.5))/IM,0.).g*uMot;\n'+
+  '    float g2=gAt(s,u+dw.x*g,Y+dw.y*g)*uMot;\n'+
   '    sh+=dw*min(g,g2);\n'+
   '  }\n'+
   '  float uu=u+sh.x,sw_=floor(uu/IM.x);\n'+
@@ -2377,7 +2385,7 @@ var PH=(function(){
   '  uu=clamp(uu-sw_*IM.x,.5,IM.x-.5);\n'+
   '  vec3 col=fetch(s2,uu,clamp(Y+sh.y,.5,IM.y-.5),exp2(lod)/uL.z);\n'+
   '  /* light sliding over the cloud tops as they roll along */\n'+
-  '  float lt=textureLod(uNz,vec2(xy.x*1.7-uT*.0075,xy.y*2.4+uT*.0026)+vec2(.62,.17),0.).y;\n'+
+  '  float lt=textureLod(uNz,vec2(xy.x*1.75-uT*.0075,xy.y*2.4+uT*.0026)+vec2(.62,.17),0.).y;\n'+
   '  col*=1.+.11*(lt-.5)*g*(1.-hy*.4);\n'+
   '  /* low mist sliding along the horizon */\n'+
   '  vec2 mp=vec2(xy.x*3.-uT*.010,uv.y*7.);\n'+
@@ -2673,7 +2681,7 @@ var PH=(function(){
     var s=st[i];
     if(s&&s.p) return s.p;
     s=st[i]=s||{};
-    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg'),loadImg(BASE+'aux'+i+'.jpg')]).then(function(r){
+    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=3'),loadImg(BASE+'aux'+i+'.jpg')]).then(function(r){
       if(!initGL()) throw new Error('gl');
       return loadFloor().then(function(){
         s.t=upTex(0,r[0],true);s.a=upTex(1,r[1],false);s.ok=true;
