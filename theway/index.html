@@ -2292,7 +2292,7 @@ var PH=(function(){
   /* two doves, cut from the sky above the fountains (small, so their wings beat quickly and wide of the body) */
   var DOVE=[{"id":"VD","vi":2,"X0":3403.5,"dy":-22,"x":339.0,"y":291.0,"w":55.0,"h":32.0,"sx":1506,"sy":0,"sw":110,"sh":64,"px":26.5,"py":11.0,"w0":3,"w1":24,"amp":0.62,"dove":1},{"id":"VC","vi":3,"X0":6042.9,"dy":0,"x":987.5,"y":271.0,"w":50.0,"h":30.0,"sx":1618,"sy":0,"sw":100,"sh":60,"px":28.5,"py":16.0,"w0":3,"w1":24,"amp":0.62,"dove":1}];
   /* the doves are real ones, cut out of a film of doves in sunbeams: two birds (one faces right, one faces left), each a short loop of its wing beats laid out in one picture (doves.webp, 8 pictures to a row, 300 x 252 each; 'ax','ay' is where the body sits in a picture; 'wide' is the picture with the wings spread widest) */
-  var DV={cw:300,ch:252,cols:8,spr:.25,b:[{start:0,n:18,ax:136.5,ay:166,fps:1/1.1,face:1,wide:8},{start:24,n:20,ax:188,ay:160.6,fps:1/1.15,face:-1,wide:5}]};
+  var DV={cw:300,ch:252,cols:8,spr:.25,b:[{start:0,n:18,ax:136.5,ay:166,fps:1/1.25,face:1,wide:8,gw:2},{start:24,n:20,ax:188,ay:160.6,fps:1/1.3,face:-1,wide:5,gw:1}]};
   DOVE.forEach(function(a,i){var oy=a.y+a.py,b=DV.b[i%2];a.bt=i%2;a.w=DV.cw*DV.spr;a.h=DV.ch*DV.spr;a.px=b.ax*DV.spr;a.py=b.ay*DV.spr;a.y=oy-a.py});
   var spawnT=0,N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
   var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
@@ -2705,7 +2705,7 @@ var PH=(function(){
     var s=st[i];
     if(s&&s.p) return s.p;
     s=st[i]=s||{};
-    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=11'),loadImg(BASE+'aux'+i+'.jpg?v=10')]).then(function(r){
+    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=13'),loadImg(BASE+'aux'+i+'.jpg?v=12')]).then(function(r){
       if(!initGL()) throw new Error('gl');
       return loadFloor().then(function(){
         s.t=upTex(0,r[0],true);s.a=upTex(1,r[1],false);s.ok=true;
@@ -3068,32 +3068,44 @@ var PH=(function(){
     ctx.restore();
   }
 
-  /* a dove flaps in short bursts and then glides with its wings spread, so the beat is not endless: 2 to 4 flaps (slow at the start and end of a burst), a glide on the widest-wing picture, and a little sink while gliding that each burst lifts back */
+  /* a dove flaps in short bursts and glides between them. The glide is a fall under gravity (a parabola: it starts level and drops faster and faster, nose tipping down), and the next burst catches the air, climbs back and settles. The vertical offset is steered by a damped spring, so the bird has weight and never turns on the spot. */
+  var DVG=40,DVW=10,DVZ=.9;
   function dvRnd(g,k){var x=Math.sin((g.fo*12.9898+g.ph*78.233+g.ph2*37.719)*(k+1)+k*4.1)*43758.5453;return x-Math.floor(x)}
+  function dvStep(g,b,dt2){
+    var P=1/(b.fps*g.dr),tar,s2,n,h=dt2,acc;
+    if(g.ds===undefined){g.dk=0;g.ds=dvRnd(g,0)<.35?1:0;g.dn=2+Math.floor(dvRnd(g,1)*3);g.dl=.8+dvRnd(g,2)*.5;g.dp=dvRnd(g,3)*(g.ds?g.dl:g.dn*P)*.9;g.yb=0;g.y=0;g.yv=0}
+    g.dp+=dt2;
+    if(g.ds===0){
+      g.dl=g.dn*P;
+      if(g.dp>=g.dl){g.ds=1;g.dp=0;g.dk++;g.dl=.75+dvRnd(g,g.dk*2+2)*.55;g.yb=0}
+    }else if(g.dp>=g.dl){g.ds=0;g.dp=0;g.dk++;g.dn=2+Math.floor(dvRnd(g,g.dk*2+1)*3);g.dl=g.dn*P;g.yb=g.y}
+    if(g.ds===0){s2=clamp(g.dp/g.dl,0,1);tar=Math.max(g.yb,0)*Math.pow(1-s2,2.2)}
+    else tar=.5*DVG*g.dp*g.dp;
+    n=Math.max(1,Math.ceil(dt2/.016));h=dt2/n;
+    while(n--){acc=DVW*DVW*(tar-g.y)-2*DVZ*DVW*g.yv;g.yv+=acc*h;g.y+=g.yv*h}
+  }
   function drawDoveS(g,kk,vy){
-    var b=DV.b[g.a.bt||0],S=DV.spr*kk,dir=g.vx<0?-1:1,flip=dir!==b.face,f0,f1,fr=0,yo=0,p,dt2,P,e,s2;
+    var b=DV.b[g.a.bt||0],S=DV.spr*kk,dir=g.vx<0?-1:1,flip=dir!==b.face,f0,f1,fr=0,yo=0,pv=0,p,s2,e,gl;
     if(reduce){f0=f1=b.wide}
     else{
-      if(g.ds===undefined){g.dk=0;g.ds=dvRnd(g,0)<.4?1:0;g.dn=2+Math.floor(dvRnd(g,1)*3);g.dl=.8+dvRnd(g,2);g.dp=dvRnd(g,3)*(g.ds?g.dl:g.dn/(b.fps*g.dr))*.9;g.lt=g.t}
-      dt2=clamp(g.t-g.lt,0,.1);g.lt=g.t;g.dp+=dt2;
-      P=1/(b.fps*g.dr);
-      if(g.ds===0){
-        g.dl=g.dn*P;
-        if(g.dp>=g.dl){g.ds=1;g.dp=0;g.dk++;g.dl=.8+dvRnd(g,g.dk*2+2)}
-      }else if(g.dp>=g.dl){g.ds=0;g.dp=0;g.dk++;g.dn=2+Math.floor(dvRnd(g,g.dk*2+1)*3);g.dl=g.dn*P}
+      if(g.lt===undefined)g.lt=g.t;
+      var dt2=clamp(g.t-g.lt,0,.1);g.lt=g.t;
+      dvStep(g,b,dt2);
+      yo=g.y;pv=g.yv;
       if(g.ds===0){
         s2=clamp(g.dp/g.dl,0,1);e=s2+.6*(s2*s2*(3-2*s2)-s2);
-        p=((b.wide+(g.dn*e)%1*b.n)%b.n+b.n)%b.n;f0=Math.floor(p)%b.n;fr=p-Math.floor(p);f1=(f0+1)%b.n;
-        yo=5-10*e;
+        p=((b.wide+(g.dn*e)%1*b.n)%b.n+b.n)%b.n;
       }else{
-        f0=f1=b.wide;yo=-5+10*clamp(g.dp/g.dl,0,1);
-        /* gentle rocking in the glide, so it never looks frozen */
+        /* the wings are set but never frozen: they ease a little and settle back */
+        gl=Math.sin(Math.PI*clamp(g.dp/g.dl,0,1));
+        p=((b.wide+b.gw*gl*gl*.9)%b.n+b.n)%b.n;
       }
+      f0=Math.floor(p)%b.n;fr=p-Math.floor(p);f1=(f0+1)%b.n;
     }
-    var ang=reduce?0:clamp(dir*vy*.0035,-.28,.28)+(g.ds===1?.035*Math.sin(g.t*1.9+g.ph):0),dw=DV.cw*S,dh=DV.ch*S,ox=-b.ax*S,oy=-b.ay*S,ga=ctx.globalAlpha;
+    var ang=reduce?0:clamp(dir*(vy*.0035+pv*kk*.0045),-.34,.34)+(g.ds===1?.02*Math.sin(g.t*1.9+g.ph):0),dw=DV.cw*S,dh=DV.ch*S,ox=-b.ax*S,oy=-b.ay*S,ga=ctx.globalAlpha;
     function cell(f){var n=b.start+f;return [(n%DV.cols)*DV.cw,Math.floor(n/DV.cols)*DV.ch]}
     var c0=cell(f0),c1=cell(f1);
-    ctx.translate(0,yo*kk*.6);ctx.rotate(ang);if(flip)ctx.scale(-1,1);
+    ctx.translate(0,yo*kk);ctx.rotate(ang);if(flip)ctx.scale(-1,1);
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     /* a faint cool shadow under the bird so it still reads against bright cloud */
     if(dvSh){ctx.globalAlpha=ga*.2;ctx.drawImage(dvSh,c0[0],c0[1],DV.cw,DV.ch,ox+1.8*kk,oy+2.6*kk,dw,dh)}
