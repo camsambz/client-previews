@@ -2289,6 +2289,8 @@ var PH=(function(){
   /* angels lifted out of the photographs: vi = which photograph, x,y,w,h = where it hung (photo px), s* = place on the atlas, px,py = body centre / shoulder */
   var ATL=[{"id":"A0","vi":0,"X0":430.4,"dy":1,"x":313.5,"y":24.0,"w":146.5,"h":146.5,"sx":0,"sy":0,"sw":293,"sh":293,"px":83.9,"py":44.6},{"id":"A1","vi":0,"X0":638.7,"dy":1,"x":466.5,"y":110.0,"w":96.5,"h":146.5,"sx":295,"sy":0,"sw":193,"sh":293,"px":47.2,"py":43.1},{"id":"C0","vi":3,"X0":5297.6,"dy":0,"x":265.0,"y":128.5,"w":105.5,"h":137.5,"sx":490,"sy":0,"sw":211,"sh":275,"px":66.2,"py":34.8},{"id":"D0","vi":2,"X0":4346.0,"dy":-22,"x":893.5,"y":0.0,"w":157.0,"h":148.0,"sx":703,"sy":0,"sw":314,"sh":296,"px":72.5,"py":42.8},{"id":"D1","vi":2,"X0":4613.4,"dy":-22,"x":1094.5,"y":46.5,"w":110.5,"h":129.0,"sx":1019,"sy":0,"sw":221,"sh":258,"px":64.9,"py":43.4},{"id":"D2","vi":2,"X0":3178.7,"dy":-22,"x":129.5,"y":57.0,"w":130.0,"h":116.0,"sx":1242,"sy":0,"sw":260,"sh":232,"px":71.0,"py":34.6}];
   ATL=ATL.filter(function(a){return a.id!=='D2'});
+  /* two doves, cut from the sky above the fountains (small, so their wings beat quickly and wide of the body) */
+  var DOVE=[{"id":"VD","vi":2,"X0":3403.5,"dy":-22,"x":339.0,"y":291.0,"w":55.0,"h":32.0,"sx":1506,"sy":0,"sw":110,"sh":64,"px":26.5,"py":11.0,"w0":3,"w1":24,"amp":0.62,"dove":1},{"id":"VC","vi":3,"X0":6042.9,"dy":0,"x":987.5,"y":271.0,"w":50.0,"h":30.0,"sx":1618,"sy":0,"sw":100,"sh":60,"px":28.5,"py":16.0,"w0":3,"w1":24,"amp":0.62,"dove":1}];
   var spawnT=0,N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
   var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
   var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,wingC=null,bodyC=null,atlasTried=false;
@@ -2683,7 +2685,7 @@ var PH=(function(){
     var s=st[i];
     if(s&&s.p) return s.p;
     s=st[i]=s||{};
-    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=8'),loadImg(BASE+'aux'+i+'.jpg?v=8')]).then(function(r){
+    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=9'),loadImg(BASE+'aux'+i+'.jpg?v=8')]).then(function(r){
       if(!initGL()) throw new Error('gl');
       return loadFloor().then(function(){
         s.t=upTex(0,r[0],true);s.a=upTex(1,r[1],false);s.ok=true;
@@ -2697,9 +2699,9 @@ var PH=(function(){
   function loadAtlas(){
     if(atlasTried) return;atlasTried=true;
     /* the wings and the rest of each angel are kept as two layers so only the wings flap */
-    loadImg(BASE+'angels.png?v=2').then(function(im){
+    loadImg(BASE+'angels.png?v=3').then(function(im){
       atlasImg=im;dirty=true;
-      loadImg(BASE+'angels_w.png?v=2').then(function(mk){
+      loadImg(BASE+'angels_w.png?v=3').then(function(mk){
         try{
           var aw=im.naturalWidth||im.width,ah=im.naturalHeight||im.height,c1=document.createElement('canvas'),c2=document.createElement('canvas'),x1,x2;
           c1.width=c2.width=aw;c1.height=c2.height=ah;x1=c1.getContext('2d');x2=c2.getContext('2d');
@@ -2745,12 +2747,18 @@ var PH=(function(){
       dd=(j*.618+.17)%1;qa=ATL[(j*5+2)%ATL.length];
       FL.push({a:qa,cl:true,X0:(j+.5)*RING/nc+((j*53)%140)-70,by:292-176*dd,vx:(j%2?-1:1)*(10+30*dd+((j*7)%5)),sc:.56+.66*dd,al:.8+.2*dd});
     }
+    /* the angels that used to stand frozen in the photographs (Tribes, Salt + Skate, Courses, Bible) now fly with the rest, starting from where they stood */
+    [[3,5711,218,-14,1.0],[1,5072,236,12,.96],[2,3747,206,-11,1.0],[0,4692,226,13,.92]].forEach(function(q){FL.push({a:ATL[q[0]],cl:false,res:true,X0:q[1],by:q[2],vx:q[3],sc:q[4],al:1})});
+    /* the doves: the two from above the fountains, and a few more crossing the sky */
+    DOVE.forEach(function(a){FL.push({a:a,cl:false})});
+    for(j=0;j<6;j++) FL.push({a:DOVE[j%2],cl:true,X0:(j+.5)*RING/6+((j*37)%90)-45,by:120+((j*53)%130),vx:(j%2?-1:1)*(38+((j*11)%20)),sc:1.04+((j*3)%4)*.1,al:1,fr:1.5+((j*7)%5)*.08});
     FL.forEach(function(fa,n){
       var a=fa.a;
-      var b=mk('button','ph-zone ph-angel');b.type='button';b.setAttribute('aria-label','Angel. Tap for a blessing.');
+      var b=mk('button','ph-zone ph-angel');b.type='button';b.setAttribute('aria-label',a.dove?'Dove. Tap for a blessing.':'Angel. Tap for a blessing.');
       b.appendChild(mk('span','ph-spark'));
-      var g={a:a,el:b,on:false,glow:0,t:n*7.3,X:fa.cl?fa.X0:a.X0,Y:fa.cl?fa.by:a.y+a.py+a.dy,hx:0,hy:0,cl:fa.cl,al:fa.cl?fa.al:1,
-        vx:fa.cl?fa.vx:(n%2?-1:1)*(22+((n*13)%17)*1.2),by:fa.cl?fa.by:a.y+a.py+a.dy,ph:n*1.9,ph2:n*.77,fr:.52+((n*7)%5)*.05,fo:n*1.3,sc:fa.cl?fa.sc:.86+((n*5)%4)*.07,w:0,h:0};
+      var ov=fa.cl||fa.res,dv=!!a.dove;
+      var g={a:a,el:b,on:false,glow:0,t:n*7.3,X:ov?fa.X0:a.X0,Y:ov?fa.by:a.y+a.py+a.dy,hx:0,hy:0,cl:fa.cl,res:fa.res,al:ov?fa.al:1,
+        vx:ov?fa.vx:(n%2?-1:1)*(dv?44:22+((n*13)%17)*1.2),by:ov?fa.by:a.y+a.py+a.dy,ph:n*1.9,ph2:n*.77,fr:dv?(fa.fr||1.5+((n*7)%5)*.07):.52+((n*7)%5)*.05,fo:n*1.3,sc:ov?fa.sc:(dv?1.2:.86+((n*5)%4)*.07),w:0,h:0};
       g.X0=g.X;
       g.hx=g.X;g.hy=g.Y;
       b.addEventListener('click',function(){
@@ -2804,6 +2812,76 @@ var PH=(function(){
   }
 
   /* ---------- the angels ---------- */
+
+  /* ---------- the fountains: moving water laid over the painted streams ---------- */
+  /* geometry is in photograph pixels (the source image is twice the preview size): each stream is a curve from the lip of a bowl to where it lands */
+  var WF=[
+    {sp:8,ax:360,dy:-22,jet:[728,690,652],
+     st:[[[694,696],[688,714],[683,736],5],[[762,694],[770,714],[772,736],5],[[660,738],[655,788],[647,856],8],[[694,734],[689,792],[684,852],7],[[702,738],[699,780],[697,816],4],[[764,740],[766,800],[766,858],7],[[776,744],[784,802],[787,858],5],[[790,739],[800,800],[805,856],8]],
+     sp2:[[647,857],[684,856],[766,857],[787,857],[805,857]]},
+    {sp:16,ax:1017,dy:0,jet:[2030,640,598],
+     st:[[[1985,657],[1976,682],[1976,702],5],[[2062,660],[2080,682],[2082,702],5],[[2007,655],[2006,672],[2004,692],3],[[1992,668],[1990,680],[1989,694],3],[[2046,655],[2049,672],[2052,692],3],[[1950,712],[1942,762],[1950,814],8],[[1966,716],[1962,766],[1966,816],7],[[1994,728],[1992,745],[1992,760],3],[[2066,712],[2070,745],[2071,785],4],[[2092,716],[2098,766],[2102,815],7],[[2112,712],[2123,766],[2121,822],8]],
+     sp2:[[1950,826],[1966,828],[2102,828],[2121,830]]}
+  ];
+  var wT=0,wInit=false;
+  function wInitP(){
+    wInit=true;
+    WF.forEach(function(f,fi){
+      f.P=[];
+      f.st.forEach(function(q,k){
+        var n=q[3],len=Math.abs(q[2][1]-q[0][1]),T=.34+len*.0046,i;
+        for(i=0;i<n;i++) f.P.push({k:k,p:(i/n+((k*37+fi*11)%10)/10*.9)%1,T:T*(.9+((i*7+k)%5)*.05),ox:(((i*13+k*5)%7)-3)*.5,w:.8+((i*3+k)%4)*.22});
+      });
+      f.J=[];for(var j=0;j<14;j++) f.J.push({p:j/14,dx:((j*5)%7-3)*.8});
+    });
+  }
+  function drawWater(dt){
+    if(reduce||!ctx) return;
+    if(!wInit) wInitP();
+    var s=sc(),tl=curvOn()||Math.abs(pc.pt)>.0005,any=false,fi;
+    wT+=dt;
+    for(fi=0;fi<WF.length;fi++){
+      var f=WF[fi],base=SX0+f.sp*SPS;
+      var cX=base,cY=(f.jet[1]/2)+f.dy,cs=tl?toScr(cX,cY):[pc.ax+wrapD(cX-pc.cx)*s,pc.ay+(cY-pc.fy)*s];
+      if(!isFinite(cs[0])||!isFinite(cs[1])||cs[0]<-330*s||cs[0]>W+330*s||cs[1]<-300*s||cs[1]>H+300*s) continue;
+      if(!any){any=true;ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.scale(DPR2,DPR2);ctx.globalCompositeOperation='lighter';ctx.lineCap='round'}
+      var P=function(x,y){var X=base+(x/2-f.ax),Y=y/2+f.dy;return tl?toScr(X,Y):[pc.ax+wrapD(X-pc.cx)*s,pc.ay+(Y-pc.fy)*s]};
+      var lw=clamp(1.15*s,.8,3.2),i,q,t,a0,u,u0,B,b0,A,e;
+      /* the streams: bright dashes that start slowly at the lip and fall faster */
+      for(i=0;i<f.P.length;i++){
+        q=f.P[i];t=(q.p+wT/q.T)%1;
+        var cv=f.st[q.k];
+        u=.2*t+.8*t*t;u0=Math.max(0,u-.095);
+        var pt1=bz(cv,u,q.ox),pt0=bz(cv,u0,q.ox);
+        A=P(pt1[0],pt1[1]);B=P(pt0[0],pt0[1]);
+        a0=.5*Math.pow(Math.sin(Math.PI*Math.min(1,t*1.04)),.7);
+        ctx.beginPath();ctx.moveTo(B[0],B[1]);ctx.lineTo(A[0],A[1]);
+        ctx.strokeStyle='rgba(255,250,238,'+(a0*.22).toFixed(3)+')';ctx.lineWidth=lw*q.w*2.6;ctx.stroke();
+        ctx.strokeStyle='rgba(255,253,246,'+a0.toFixed(3)+')';ctx.lineWidth=lw*q.w*.8;ctx.stroke();
+      }
+      /* the jet: drops thrown up and falling back in an arc */
+      var jx=f.jet[0],jb=f.jet[1],jt=f.jet[2];
+      for(i=0;i<f.J.length;i++){
+        q=f.J[i];t=(q.p+wT/.95)%1;var h0=4*t*(1-t),t2=Math.max(0,t-.07),h1=4*t2*(1-t2);
+        var sp_=q.dx*(.4+Math.abs(t-.5)*2.2);
+        A=P(jx+sp_,jb-(jb-jt)*h0);B=P(jx+q.dx*(.4+Math.abs(t2-.5)*2.2),jb-(jb-jt)*h1);
+        a0=.72*Math.pow(Math.sin(Math.PI*t),.5);
+        ctx.strokeStyle='rgba(255,253,248,'+a0.toFixed(3)+')';ctx.lineWidth=lw*1.1;
+        ctx.beginPath();ctx.moveTo(B[0],B[1]);ctx.lineTo(A[0],A[1]);ctx.stroke();
+      }
+      /* ripples where the water lands */
+      ctx.lineWidth=Math.max(.7,.8*s);
+      for(i=0;i<f.sp2.length;i++){
+        t=(wT*.9+i*.37)%1;var sp0=f.sp2[i];e=P(sp0[0],sp0[1]);
+        var rx=(1.5+9*t)*s;
+        ctx.strokeStyle='rgba(255,252,244,'+(.34*(1-t)).toFixed(3)+')';
+        ctx.beginPath();ctx.ellipse(e[0],e[1],rx,rx*.26,0,0,6.2832);ctx.stroke();
+      }
+    }
+    if(any) ctx.restore();
+  }
+  function bz(cv,u,ox){var a=cv[0],b=cv[1],c=cv[2],m=1-u;return [m*m*a[0]+2*m*u*b[0]+u*u*c[0]+ox,m*m*a[1]+2*m*u*b[1]+u*u*c[1]]}
+
   function drawAngels(dt){
     if(!ctx) return;
     var s=sc();
@@ -2814,7 +2892,7 @@ var PH=(function(){
       if(!reduce){
         g.t+=dt;g.X=wrap(g.X+g.vx*dt*(1+.4*Math.sin(g.t*.19+g.ph)));
         g.Y=clamp(g.by+15*Math.sin(g.t*.63+g.ph)+(g.cl?52:34)*Math.sin(g.t*.083+g.ph2),30,310);
-      }else{if(g.cl){if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}g.X=a.X0;g.Y=a.y+a.py+a.dy}
+      }else{if(g.cl){if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}g.X=g.res?g.X0:a.X0;g.Y=g.res?g.by:a.y+a.py+a.dy}
       var kk=s*g.sc,px,py;
       if(curvOn()||Math.abs(pc.pt)>.0005){var am=toScr(g.X,g.Y);px=am[0];py=am[1]}else{px=pc.ax+wrapD(g.X-pc.cx)*s;py=pc.ay+(g.Y-pc.fy)*s}
       var bw=a.w*kk,bh=a.h*kk,vis=isFinite(px)&&isFinite(py)&&px>-bw&&px<W+bw&&py>-bh&&py<H+bh;
@@ -2823,7 +2901,7 @@ var PH=(function(){
       if(!g.on){g.on=true;g.el.classList.add('here');g.k=-1;(function(gg){setTimeout(function(){if(gg.on)gg.el.classList.add('show')},200)})(g)}
       setStyle(g,px-a.px*kk,py-a.py*kk,bw,bh);
       if(!have) continue;
-      var ph=g.t*6.2832*g.fr+g.fo,th=reduce?0:.42*Math.sin(ph)+.05,bob=reduce?0:2.6*Math.sin(ph+3.14159)+1.2*Math.sin(g.t*.9);
+      var ph=g.t*6.2832*g.fr+g.fo,th=reduce?0:(a.amp||.42)*Math.sin(ph)+.05,bob=reduce?0:2.6*Math.sin(ph+3.14159)+1.2*Math.sin(g.t*.9);
       var tilt=reduce?0:.07*Math.sign(g.vx)*(.6+.4*Math.sin(g.t*.5+g.ph))+.025*Math.sin(g.t*.8+g.fo);
       ctx.save();ctx.scale(DPR2,DPR2);ctx.translate(px,py);ctx.rotate(tilt);
       ctx.globalAlpha=(reduce?1:.94+.06*Math.sin(g.t*1.3+g.ph))*g.al;
@@ -2834,17 +2912,17 @@ var PH=(function(){
         g.glow=Math.max(0,g.glow-dt*.75);dirty=true;
       }
       /* the flap is built at the sprite's own resolution on a scratch canvas, in whole-pixel columns, so no seams show in the translucent wings */
-      var oc=g.oc,SL=2,nsl=Math.ceil(a.sw/SL),m0=48,eprev=[],E=[],n2;
+      var oc=g.oc,SL=2,nsl=Math.ceil(a.sw/SL),m0=48,eprev=[],E=[],n2,w0=a.w0||11,w1=a.w1||50;
       if(!oc){oc=g.oc=document.createElement('canvas');oc.width=a.sw+2*m0;oc.height=a.sh+2*m0;g.octx=oc.getContext('2d')}
       var oct=g.octx;oct.clearRect(0,0,oc.width,oc.height);
       var pxn=a.px*2,pyn=a.py*2;
       for(n2=0;n2<=nsl;n2++){
-        var xe=n2*SL-pxn,axe=Math.abs(xe)/2,we=sstep(11,50,axe),te=th*we;
+        var xe=n2*SL-pxn,axe=Math.abs(xe)/2,we=sstep(w0,w1,axe),te=th*we;
         E.push(Math.round(m0+pxn+xe-(xe<0?-1:1)*axe*(1-Math.cos(te))*2));
       }
       for(n2=0;n2<nsl;n2++){
         var wd=E[n2+1]-E[n2];if(wd<1)continue;
-        var xm=(n2+.5)*SL-pxn,axm=Math.abs(xm)/2,wm=sstep(11,50,axm),tm=th*wm;
+        var xm=(n2+.5)*SL-pxn,axm=Math.abs(xm)/2,wm=sstep(w0,w1,axm),tm=th*wm;
         var rise=axm*Math.sin(tm)*2;
         oct.drawImage(wingC||atlasImg,a.sx+n2*SL,a.sy,Math.min(SL,a.sw-n2*SL),a.sh,E[n2],m0-rise+bob*2*(1-wm*.4),wd,a.sh);
       }
@@ -2879,6 +2957,7 @@ var PH=(function(){
         if(!best)spawnT=1.5;
       }
     }
+    drawWater(dt);
   }
 
   /* ---------- camera ---------- */
