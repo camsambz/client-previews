@@ -2326,7 +2326,7 @@ var PH=(function(){
   /* ---------- GL ---------- */
   var VS='#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}';
   var FS='#version 300 es\nprecision highp float;\n'+
-  'uniform sampler2D uI0,uA0,uI1,uA1,uI2,uA2,uNz,uPk,uMb,uMk;\n'+
+  'uniform sampler2D uI0,uA0,uI1,uA1,uI2,uA2,uNz,uPk,uMb,uMk,uCa,uCb;uniform float uCp;   /* uCa,uCb: the sky above the top of the photograph (two halves of a ring-long picture), uCp: 1 once they have loaded */\n'+
   'uniform vec2 uRes,uO,uPar;uniform float uT,uMot,uWhite,uVi,uFl,uPt;   /* uPt: how far the view is tilted past the photograph (radians, + down) */\n'+
   'uniform vec3 uWk;         /* the walk: xy = where on the ground the viewer has got to (in eye heights), z = how far off the buildings at the end of the walkway stand */\n'+
   'uniform vec4 uL;           /* x = ring position under the anchor, y = focus row, z = device px per photo px, w = unwrapped index of slot 0 */\n'+
@@ -2427,6 +2427,13 @@ var PH=(function(){
   'vec3 lowAt(float Xq,float Yq,float lod){\n'+
   '  float rl=floor(Xq/IM.x)-uL.w;int ss=int(clamp(rl,0.,2.));\n'+
   '  return imgAt(ss,Xq-(uL.w+float(ss))*IM.x,Yq,lod);\n'+
+  '}\n'+
+  '/* the sky above the top of the photograph: a ring-long picture of clouds laid out on flat layers overhead (made to wrap, so it closes with no seam), each half carrying a few columns of the other so the join cannot show */\n'+
+  'const float CAPS=1.25,CAPH=775.,CAPYT=-560.,CAPHALF=3927.,CAPPAD=10.,CAPWA=3947.,CAPWB=3948.;\n'+
+  'vec3 capAt(float Xp,float Y){\n'+
+  '  float j=mod(Xp,RINGW)*CAPS,v=clamp((Y-CAPYT)*CAPS/CAPH,0.,1.);\n'+
+  '  if(j<CAPHALF) return textureLod(uCa,vec2((j+CAPPAD)/CAPWA,v),0.).rgb;\n'+
+  '  return textureLod(uCb,vec2((j-CAPHALF+CAPPAD)/CAPWB,v),0.).rgb;\n'+
   '}\n'+
   'float hl(float d,float w){return 1.-smoothstep(w*.5-.5,w*.5+.5,d);}\n'+
   'vec3 floorCol(float X,float Y,float yy,float dth,float drr,vec2 fq,float Xw,float yw){\n'+
@@ -2541,10 +2548,16 @@ var PH=(function(){
   '  if(Y>HM-42.&&Y<HM+4.){float hh=smoothstep(HM-42.,HM-4.,Y)*(1.-mk)*.62;c=mix(c,lowAt(X,HM-5.,5.),hh);}\n'+
   '  /* looking up past the top of the photograph: the sky carries on, softened and a little deeper blue */\n'+
   '  if(uPt<-.0005&&Y<30.){\n'+
+  '    if(uCp>.5){\n'+
+  '      /* clouds up there drift too, a little further and a little differently the higher they are (nothing moves where the photograph ends, so there is no step) */\n'+
+  '      float k=smoothstep(10.,-8.,Y),sx=wind(vec2(mod(X,RINGW)/IM.x,Y/IM.y),.8).x*smoothstep(0.,160.,-Y)*1.15*uMot;\n'+
+  '      c=mix(c,capAt(X+sx,Y),k);\n'+
+  '    }else{\n'+
   '    float k=smoothstep(30.,-10.,Y),up=smoothstep(0.,420.,-Y);\n'+
   '    vec3 sb=imgAt(s,u,4.,3.);\n'+
   '    sb=mix(sb,sb*vec3(.84,.92,1.04)+vec3(0.,.012,.05),up);\n'+
   '    c=mix(c,sb,k);\n'+
+  '    }\n'+
   '  }\n'+
   '  if(uFl>.5){float yy=Y-HM;if(yy>0.){float fa=smoothstep(0.,4.,yy)*(1.-mk);if(fa>.002) c=mix(c,floorCol(X,Y,yy,dth,drr,fq,FP*atan(G.x,G.y),FP/rw),fa);}}\n'+
   '#endif\n'+
@@ -2634,8 +2647,8 @@ var PH=(function(){
     }
     if(!vs||!fs||!prog){gl=null;failed=true;return false}
     gl.useProgram(prog);
-    ['uI0','uA0','uI1','uA1','uI2','uA2','uNz','uPk','uMb','uMk','uFl','uRes','uO','uT','uMot','uWhite','uVi','uL','uPar','uPt','uWk'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
-    gl.uniform1i(U.uI0,0);gl.uniform1i(U.uA0,1);gl.uniform1i(U.uI1,2);gl.uniform1i(U.uA1,3);gl.uniform1i(U.uI2,4);gl.uniform1i(U.uA2,5);gl.uniform1i(U.uNz,6);gl.uniform1i(U.uPk,7);gl.uniform1i(U.uMb,8);gl.uniform1i(U.uMk,9);
+    ['uI0','uA0','uI1','uA1','uI2','uA2','uNz','uPk','uMb','uMk','uFl','uRes','uO','uT','uMot','uWhite','uVi','uL','uPar','uPt','uWk','uCa','uCb','uCp'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
+    gl.uniform1i(U.uI0,0);gl.uniform1i(U.uA0,1);gl.uniform1i(U.uI1,2);gl.uniform1i(U.uA1,3);gl.uniform1i(U.uI2,4);gl.uniform1i(U.uA2,5);gl.uniform1i(U.uNz,6);gl.uniform1i(U.uPk,7);gl.uniform1i(U.uMb,8);gl.uniform1i(U.uMk,9);gl.uniform1i(U.uCa,11);gl.uniform1i(U.uCb,12);
     gl.activeTexture(gl.TEXTURE6);nzTex=makeNoise();
     try{
       var bf=compile(gl.FRAGMENT_SHADER,BFS);
@@ -2671,13 +2684,17 @@ var PH=(function(){
     return t;
   }
   /* the generated floor needs a marble tile, a cloud-top tile and a mask of the platforms and monuments that stay photographic */
-  var flP=null,flOK=false;
+  var flP=null,flOK=false,capOK=false;
   function upTexR(unit,img){var t=upTex(unit,img,true);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);return t}
   function loadFloor(){
     if(flP) return flP;
     if(!floorOn){flP=Promise.resolve();return flP}
-    flP=Promise.all([loadImg(BASE+'pockets.jpg'),loadImg(BASE+'marble.jpg'),loadImg(BASE+'mask.png?v=8')]).then(function(r){
+    flP=Promise.all([loadImg(BASE+'pockets.jpg'),loadImg(BASE+'marble.jpg'),loadImg(BASE+'mask.png?v=10')]).then(function(r){
       upTex(7,r[0],true);upTexR(8,r[1]);upTex(9,r[2],true);flOK=true;dirty=true;
+      /* the sky above the photograph is a bonus: if it does not arrive, the old soft carry-on is used */
+      Promise.all([loadImg(BASE+'capA.jpg?v=1'),loadImg(BASE+'capB.jpg?v=1')]).then(function(c){
+        upTex(11,c[0],false);upTex(12,c[1],false);capOK=true;dirty=true;
+      }).catch(function(){capOK=false});
     }).catch(function(){flOK=false});
     return flP;
   }
@@ -2685,7 +2702,7 @@ var PH=(function(){
     var s=st[i];
     if(s&&s.p) return s.p;
     s=st[i]=s||{};
-    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=9'),loadImg(BASE+'aux'+i+'.jpg?v=8')]).then(function(r){
+    s.p=Promise.all([loadImg(BASE+'view'+i+'.jpg?v=11'),loadImg(BASE+'aux'+i+'.jpg?v=10')]).then(function(r){
       if(!initGL()) throw new Error('gl');
       return loadFloor().then(function(){
         s.t=upTex(0,r[0],true);s.a=upTex(1,r[1],false);s.ok=true;
@@ -2813,74 +2830,235 @@ var PH=(function(){
 
   /* ---------- the angels ---------- */
 
-  /* ---------- the fountains: moving water laid over the painted streams ---------- */
-  /* geometry is in photograph pixels (the source image is twice the preview size): each stream is a curve from the lip of a bowl to where it lands */
+  /* ---------- the fountains: live water ---------- */
+  /* geometry is in photograph pixels (the source image is twice the preview size). Each stream is a curve from the lip of a bowl to where it lands:
+     [start, control, end, width].  The painted water has been taken out of the photographs; everything that moves here is drawn. */
   var WF=[
-    {sp:8,ax:360,dy:-22,jet:[728,690,652],
-     st:[[[694,696],[688,714],[683,736],5],[[762,694],[770,714],[772,736],5],[[660,738],[655,788],[647,856],8],[[694,734],[689,792],[684,852],7],[[702,738],[699,780],[697,816],4],[[764,740],[766,800],[766,858],7],[[776,744],[784,802],[787,858],5],[[790,739],[800,800],[805,856],8]],
-     sp2:[[647,857],[684,856],[766,857],[787,857],[805,857]]},
-    {sp:16,ax:1017,dy:0,jet:[2030,640,598],
-     st:[[[1985,657],[1976,682],[1976,702],5],[[2062,660],[2080,682],[2082,702],5],[[2007,655],[2006,672],[2004,692],3],[[1992,668],[1990,680],[1989,694],3],[[2046,655],[2049,672],[2052,692],3],[[1950,712],[1942,762],[1950,814],8],[[1966,716],[1962,766],[1966,816],7],[[1994,728],[1992,745],[1992,760],3],[[2066,712],[2070,745],[2071,785],4],[[2092,716],[2098,766],[2102,815],7],[[2112,712],[2123,766],[2121,822],8]],
-     sp2:[[1950,826],[1966,828],[2102,828],[2121,830]]}
+    {sp:8,ax:360,dy:-22,floor:857,
+     jet:{x:728,y:688,h:40,n:40,w:5.6},
+     st:[[[696,689],[674,697],[681,733],3.6,0],[[760,689],[781,699],[772,733],3.6,0],[[708,694],[699,712],[700,734],2.4,0],[[747,694],[754,712],[753,734],2.4,0],[[723,697],[722,716],[722,729],2,0],
+         [[657,739],[643,794],[642,856],4.2,1],[[663,739],[650,794],[646,856],4.8,1],[[669,740],[657,796],[652,856],3.6,1],
+         [[678,741],[667,800],[663,856],2.8,1],[[690,745],[682,802],[681,856],3.6,1],[[696,747],[687,803],[686,856],3,1],
+         [[759,746],[765,802],[763,857],3,1],[[765,745],[771,802],[769,857],3.6,1],[[776,742],[788,800],[788,857],2.8,1],
+         [[786,741],[799,796],[800,857],3.6,1],[[792,740],[806,797],[807,857],4.8,1],[[797,741],[810,799],[812,857],3.6,1]],
+     lx:[636,816]},
+    {sp:16,ax:1017,dy:0,floor:823,
+     jet:{x:2027,y:626,h:38,n:40,w:5},
+     st:[[[1988,657],[1971,669],[1972,702],3,0],[[2062,659],[2082,674],[2083,703],3,0],[[2003,662],[2000,681],[1998,700],2,0],[[2048,661],[2052,681],[2054,702],2,0],
+         [[1944,712],[1932,758],[1941,822],3.6,1],[[1951,713],[1939,760],[1948,822],4.4,1],[[1958,714],[1948,762],[1955,822],3.2,1],
+         [[1967,716],[1959,766],[1964,823],3.8,1],[[1992,738],[1988,762],[1989,800],2.2,1],[[1998,738],[1995,764],[1996,805],2,1],
+         [[2066,738],[2069,770],[2070,823],3,1],[[2072,738],[2076,772],[2076,823],2.6,1],
+         [[2090,716],[2095,768],[2098,823],4,1],[[2098,716],[2105,768],[2108,823],3.2,1],[[2110,712],[2120,768],[2118,823],4.2,1],[[2118,714],[2129,770],[2128,823],3,1]],
+     lx:[1928,2132]}
   ];
   var wT=0,wInit=false;
+  function hsh(n){n=Math.sin(n*127.1+311.7)*43758.5453;return n-Math.floor(n)}
+  function qb(c,u){var a=c[0],b=c[1],e=c[2],m=1-u;return [m*m*a[0]+2*m*u*b[0]+u*u*e[0],m*m*a[1]+2*m*u*b[1]+u*u*e[1]]}
   function wInitP(){
     wInit=true;
     WF.forEach(function(f,fi){
-      f.P=[];
       f.st.forEach(function(q,k){
-        var n=q[3],len=Math.abs(q[2][1]-q[0][1]),T=.34+len*.0046,i;
-        for(i=0;i<n;i++) f.P.push({k:k,p:(i/n+((k*37+fi*11)%10)/10*.9)%1,T:T*(.9+((i*7+k)%5)*.05),ox:(((i*13+k*5)%7)-3)*.5,w:.8+((i*3+k)%4)*.22});
+        var len=Math.abs(q[2][1]-q[0][1])+Math.abs(q[2][0]-q[0][0])*.5,w=q[3];
+        q.len=len;q.T=.34+len*.0046;
+        q.nf=clamp(Math.round(w*2.2+4),5,28);
+        q.ph=hsh(fi*31+k*7.3);
       });
-      f.J=[];for(var j=0;j<14;j++) f.J.push({p:j/14,dx:((j*5)%7-3)*.8});
     });
   }
   function drawWater(dt){
-    if(reduce||!ctx) return;
+    if(!ctx) return;
     if(!wInit) wInitP();
-    var s=sc(),tl=curvOn()||Math.abs(pc.pt)>.0005,any=false,fi;
-    wT+=dt;
+    var s=sc(),tl=curvOn()||Math.abs(pc.pt)>.0005,any=false,fi,i,k,q,t,u;
+    if(!reduce) wT+=dt; else wT=3.1;
     for(fi=0;fi<WF.length;fi++){
       var f=WF[fi],base=SX0+f.sp*SPS;
-      var cX=base,cY=(f.jet[1]/2)+f.dy,cs=tl?toScr(cX,cY):[pc.ax+wrapD(cX-pc.cx)*s,pc.ay+(cY-pc.fy)*s];
-      if(!isFinite(cs[0])||!isFinite(cs[1])||cs[0]<-330*s||cs[0]>W+330*s||cs[1]<-300*s||cs[1]>H+300*s) continue;
-      if(!any){any=true;ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.scale(DPR2,DPR2);ctx.globalCompositeOperation='lighter';ctx.lineCap='round'}
+      var cX=base,cY=(f.floor/2)+f.dy-30,cs=tl?toScr(cX,cY):[pc.ax+wrapD(cX-pc.cx)*s,pc.ay+(cY-pc.fy)*s];
+      if(!isFinite(cs[0])||!isFinite(cs[1])||cs[0]<-300*s||cs[0]>W+300*s||cs[1]<-300*s||cs[1]>H+300*s) continue;
+      if(!any){any=true;ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.scale(DPR2,DPR2);ctx.lineCap='round';ctx.lineJoin='round'}
       var P=function(x,y){var X=base+(x/2-f.ax),Y=y/2+f.dy;return tl?toScr(X,Y):[pc.ax+wrapD(X-pc.cx)*s,pc.ay+(Y-pc.fy)*s]};
-      var lw=clamp(1.15*s,.8,3.2),i,q,t,a0,u,u0,B,b0,A,e;
-      /* the streams: bright dashes that start slowly at the lip and fall faster */
-      for(i=0;i<f.P.length;i++){
-        q=f.P[i];t=(q.p+wT/q.T)%1;
-        var cv=f.st[q.k];
-        u=.2*t+.8*t*t;u0=Math.max(0,u-.095);
-        var pt1=bz(cv,u,q.ox),pt0=bz(cv,u0,q.ox);
-        A=P(pt1[0],pt1[1]);B=P(pt0[0],pt0[1]);
-        a0=.5*Math.pow(Math.sin(Math.PI*Math.min(1,t*1.04)),.7);
-        ctx.beginPath();ctx.moveTo(B[0],B[1]);ctx.lineTo(A[0],A[1]);
-        ctx.strokeStyle='rgba(255,250,238,'+(a0*.22).toFixed(3)+')';ctx.lineWidth=lw*q.w*2.6;ctx.stroke();
-        ctx.strokeStyle='rgba(255,253,246,'+a0.toFixed(3)+')';ctx.lineWidth=lw*q.w*.8;ctx.stroke();
+      var px=s/2;                       /* screen px per photograph px */
+      var line=function(A,B,w,col){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.stroke()};
+      /* ---- the falling streams ---- */
+      for(k=0;k<f.st.length;k++){
+        q=f.st[k];var w=q[3],M=Math.max(8,Math.min(26,Math.round(q.len/5))),pts=[],j,fl=q[4];
+        for(j=0;j<=M;j++){pts.push(P.apply(null,qb(q,j/M)))}
+        /* body: a pale translucent ribbon that thins and breaks up as it falls; its brightness runs down it in bands travelling with the water */
+        var CN=[],NN=[],HW=[],gs=[];
+        for(j=0;j<=M;j++){
+          var uj=j/M,pj=pts[j],pn=pts[Math.min(M,j+1)],pp0=pts[Math.max(0,j-1)];
+          var dx=pn[0]-pp0[0],dy=pn[1]-pp0[1],dl=Math.sqrt(dx*dx+dy*dy)||1,nx=-dy/dl,ny=dx/dl;
+          var wob=1+.16*Math.sin(uj*15-wT*9+q.ph*30)+.08*Math.sin(uj*37-wT*17+q.ph*11);
+          var tw=w*1.2*(1-.32*uj)*Math.min(1,uj/.06+.2)*wob*px;
+          var sway=Math.sin(uj*11-wT*6+q.ph*17)*uj*.55*px*Math.sqrt(w);
+          CN.push([pj[0]+nx*sway,pj[1]+ny*sway]);NN.push([nx,ny]);HW.push(tw*.5);
+          var fl1=.55+.45*Math.sin(uj*9-wT*(5+uj*5)+q.ph*9),brk=1-uj*.55*(.5+.5*Math.sin(uj*34-wT*(21+uj*8)+q.ph*13)),ea=Math.min(1,uj/.05)*(1-.5*Math.max(0,uj-.85)/.15);
+          gs.push([uj,ea*fl1*brk]);
+        }
+        var g0=pts[0],g1=pts[M],gd=ctx.createLinearGradient(g0[0],g0[1],g1[0],g1[1]),gd2=ctx.createLinearGradient(g0[0],g0[1],g1[0],g1[1]),gd3=ctx.createLinearGradient(g0[0],g0[1],g1[0],g1[1]);
+        for(j=0;j<=M;j++){var ga=gs[j][1];gd.addColorStop(gs[j][0],'rgba(255,253,248,'+(.34*ga).toFixed(3)+')');gd2.addColorStop(gs[j][0],'rgba(255,255,255,'+(.58*ga).toFixed(3)+')');gd3.addColorStop(gs[j][0],'rgba(92,100,120,'+(.05*Math.min(1,ga*1.6)).toFixed(3)+')')}
+        var rib=function(sc2,pad,fs){
+          ctx.beginPath();
+          var jj,o;
+          for(jj=0;jj<=M;jj++){o=HW[jj]*sc2+pad;ctx[jj?'lineTo':'moveTo'](CN[jj][0]+NN[jj][0]*o,CN[jj][1]+NN[jj][1]*o)}
+          for(jj=M;jj>=0;jj--){o=HW[jj]*sc2+pad;ctx.lineTo(CN[jj][0]-NN[jj][0]*o,CN[jj][1]-NN[jj][1]*o)}
+          ctx.closePath();ctx.fillStyle=fs;ctx.fill();
+        };
+        rib(1,.8,gd3);rib(1,0,gd);rib(.34,0,gd2);
+        /* filaments: bright threads sliding down inside the sheet, longer (blurred by speed) towards the bottom */
+        for(i=0;i<q.nf;i++){
+          var ti=(q.ph*3.7+i/q.nf+hsh(i*3.1+k)*.12+wT/(q.T*(.92+.16*hsh(i+k*9))))%1,
+              ui=.16*ti+.84*ti*ti,u0=Math.max(0,ui-(.045+.12*ti)),lo=(hsh(i*5.7+k*1.3)-.5)*.9*w;
+          var pa=qb(q,ui),pb=qb(q,u0),
+              A2=P(pa[0]+lo*(1-.25*ui),pa[1]),B2=P(pb[0]+lo*(1-.25*u0),pb[1]);
+          var fa=Math.min(1,ui/.05)*(1-.7*Math.max(0,ui-.9)/.1);
+          line(B2,A2,Math.max(.55,px*(.5+.5*hsh(i*2.3+k))),'rgba(255,255,255,'+(.8*fa).toFixed(3)+')');
+        }
+        /* where it leaves the bowl: a bright lip of water */
+        var lg=ctx.createRadialGradient(pts[0][0],pts[0][1],0,pts[0][0],pts[0][1],(3+w*.9)*px*1.4);
+        lg.addColorStop(0,'rgba(255,255,255,'+(.34).toFixed(2)+')');lg.addColorStop(1,'rgba(255,255,255,0)');
+        ctx.fillStyle=lg;ctx.fillRect(pts[0][0]-(3+w)*px*1.5,pts[0][1]-(3+w)*px*1.5,(3+w)*px*3,(3+w)*px*3);
+        /* where the stream lands: spray thrown up and mist */
+        if(fl||q[2][1]>f.floor-8){
+          var ex=q[2][0],ey=q[2][1],m=Math.max(4,Math.round(w*1.1+3));
+          for(i=0;i<m;i++){
+            var Tc=.55+.25*hsh(i*1.7+k),pp=wT/Tc+i/m+q.ph,cyc=Math.floor(pp),tt=pp-cyc,r1=hsh(cyc*13.1+i*7.7+k*3.3),r2=hsh(cyc*5.3+i*2.9+k*1.1);
+            var vx=(r1-.5)*(30+w*2.4),vy=-(26+r2*(22+w*1.5)),tm=tt*Tc,gg=300;
+            var xx=ex+(r1-.5)*w*.8+vx*tm,yy=ey-1+vy*tm+.5*gg*tm*tm;
+            if(yy>ey+1) continue;
+            var Dp=P(xx,yy),Dq=P(xx-vx*.035,yy-(vy+gg*tm)*.035);
+            line(Dq,Dp,Math.max(.6,px*(.55+r2*.5)),'rgba(255,255,255,'+(.85*(1-tt)).toFixed(3)+')');
+          }
+          var mc=P(ex,ey-4),mr=(8+w*1.5)*px,pul=.7+.3*Math.sin(wT*3.1+q.ph*20);
+          var gr=ctx.createRadialGradient(mc[0],mc[1],0,mc[0],mc[1],mr*1.7);
+          gr.addColorStop(0,'rgba(255,255,255,'+(.42*pul).toFixed(3)+')');gr.addColorStop(1,'rgba(255,255,255,0)');
+          ctx.fillStyle=gr;ctx.fillRect(mc[0]-mr*1.7,mc[1]-mr*1.7,mr*3.4,mr*3.4);
+        }
       }
-      /* the jet: drops thrown up and falling back in an arc */
-      var jx=f.jet[0],jb=f.jet[1],jt=f.jet[2];
-      for(i=0;i<f.J.length;i++){
-        q=f.J[i];t=(q.p+wT/.95)%1;var h0=4*t*(1-t),t2=Math.max(0,t-.07),h1=4*t2*(1-t2);
-        var sp_=q.dx*(.4+Math.abs(t-.5)*2.2);
-        A=P(jx+sp_,jb-(jb-jt)*h0);B=P(jx+q.dx*(.4+Math.abs(t2-.5)*2.2),jb-(jb-jt)*h1);
-        a0=.72*Math.pow(Math.sin(Math.PI*t),.5);
-        ctx.strokeStyle='rgba(255,253,248,'+a0.toFixed(3)+')';ctx.lineWidth=lw*1.1;
-        ctx.beginPath();ctx.moveTo(B[0],B[1]);ctx.lineTo(A[0],A[1]);ctx.stroke();
+      /* ---- the jet: a bright column that frays into drops thrown up and falling back ---- */
+      var jt=f.jet,jx=jt.x,jb=jt.y,jh=jt.h,nj=jt.n,jw=jt.w;
+      var CA=P(jx,jb),CB;
+      for(i=0;i<8;i++){
+        var v0=i/8,v1=(i+1)/8,sw0=Math.sin(wT*7+v0*6)*.9*v0,sw1=Math.sin(wT*7+v1*6)*.9*v1;
+        var hh=1+.08*Math.sin(wT*9);
+        CA=P(jx+sw0,jb-jh*.62*hh*v0);CB=P(jx+sw1,jb-jh*.62*hh*v1);
+        var wj=jw*(1-.6*v0),aj=(1-.65*v0)*(.78+.22*Math.sin(wT*14+v0*5));
+        line(CA,CB,wj*px*1.5+.8,'rgba(255,255,255,'+(.20*aj).toFixed(3)+')');
+        line(CA,CB,wj*px*.8+.4,'rgba(255,255,255,'+(.62*aj).toFixed(3)+')');
       }
-      /* ripples where the water lands */
-      ctx.lineWidth=Math.max(.7,.8*s);
-      for(i=0;i<f.sp2.length;i++){
-        t=(wT*.9+i*.37)%1;var sp0=f.sp2[i];e=P(sp0[0],sp0[1]);
-        var rx=(1.5+9*t)*s;
-        ctx.strokeStyle='rgba(255,252,244,'+(.34*(1-t)).toFixed(3)+')';
-        ctx.beginPath();ctx.ellipse(e[0],e[1],rx,rx*.26,0,0,6.2832);ctx.stroke();
+      for(i=0;i<nj;i++){
+        var Tj=.9,pj=wT/Tj+i/nj,cj=Math.floor(pj),ps=pj-cj,rj=hsh(cj*9.1+i*3.7+fi),rk=hsh(cj*4.3+i*8.1+fi*2);
+        var hk=.55+.45*rj,vxj=(rk-.5)*(5+14*hk);
+        var h0=4*ps*(1-ps)*hk,ps2=Math.max(0,ps-.06),h1=4*ps2*(1-ps2)*hk;
+        var Ja=P(jx+vxj*ps*Tj*1.6,jb-jh*h0),Jb=P(jx+vxj*ps2*Tj*1.6,jb-jh*h1);
+        line(Jb,Ja,Math.max(.6,px*(.6+.5*rj)),'rgba(255,255,255,'+(.85*Math.pow(Math.sin(Math.PI*Math.min(1,ps*1.05)),.45)).toFixed(3)+')');
+      }
+      var jm=P(jx,jb-2),jr=(9+jw)*px,gj=ctx.createRadialGradient(jm[0],jm[1],0,jm[0],jm[1],jr*1.6);
+      gj.addColorStop(0,'rgba(255,255,255,'+(.30+.08*Math.sin(wT*8)).toFixed(3)+')');gj.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle=gj;ctx.fillRect(jm[0]-jr*1.6,jm[1]-jr*1.6,jr*3.2,jr*3.2);
+      /* ---- mist along the foot of the fountain ---- */
+      var mx0=f.lx[0],mx1=f.lx[1],nm=7;
+      for(i=0;i<nm;i++){
+        var mxp=mx0+(mx1-mx0)*((i+.5)/nm),pm=wT/2.6+i*.37,mm=pm-Math.floor(pm),mp=P(mxp+Math.sin(pm*6.28)*5,f.floor-3-mm*16),mrr=(12+10*mm)*px;
+        var gm=ctx.createRadialGradient(mp[0],mp[1],0,mp[0],mp[1],mrr);
+        gm.addColorStop(0,'rgba(255,255,255,'+(.11*Math.sin(Math.PI*mm)).toFixed(3)+')');gm.addColorStop(1,'rgba(255,255,255,0)');
+        ctx.fillStyle=gm;ctx.fillRect(mp[0]-mrr,mp[1]-mrr,mrr*2,mrr*2);
       }
     }
     if(any) ctx.restore();
   }
-  function bz(cv,u,ox){var a=cv[0],b=cv[1],c=cv[2],m=1-u;return [m*m*a[0]+2*m*u*b[0]+u*u*c[0]+ox,m*m*a[1]+2*m*u*b[1]+u*u*c[1]]}
+
+  /* ---------- the doves: a small three-dimensional bird, drawn fresh every frame so the wings really beat (and glide) ---------- */
+  var DV_SH=[.06,.075];
+  function dvEll(C,pv,ax,ay,az){            /* silhouette of an ellipsoid under the parallel projection pv */
+    var ex=pv(1,0,0),ey=pv(0,1,0),ez=pv(0,0,1),o=pv(0,0,0);
+    var px_=[ex[0]-o[0],ex[1]-o[1]],py_=[ey[0]-o[0],ey[1]-o[1]],pz_=[ez[0]-o[0],ez[1]-o[1]];
+    var a=ax*ax*px_[0]*px_[0]+ay*ay*py_[0]*py_[0]+az*az*pz_[0]*pz_[0],
+        b=ax*ax*px_[0]*px_[1]+ay*ay*py_[0]*py_[1]+az*az*pz_[0]*pz_[1],
+        d=ax*ax*px_[1]*px_[1]+ay*ay*py_[1]*py_[1]+az*az*pz_[1]*pz_[1];
+    var tr=a+d,dt_=Math.sqrt(Math.max(0,(a-d)*(a-d)/4+b*b)),l1=tr/2+dt_,l2=Math.max(0,tr/2-dt_),ang=.5*Math.atan2(2*b,a-d);
+    return {rx:Math.sqrt(l1),ry:Math.sqrt(l2),ang:ang};
+  }
+  function drawDove(g,kk,vy){
+    var U=40*kk,dir=g.vx<0?-1:1,t=g.t,ph=t*6.2832*2.5+g.fo,cy_=((t*.21+g.ph*.17)%1+1)%1;
+    /* flap in bursts, then glide with the wings held in a shallow V */
+    var amp=cy_<.74?Math.min(1,cy_/.06)*Math.min(1,(.74-cy_)/.06):0;
+    amp=amp*amp*(3-2*amp);
+    var gl=.30+.05*Math.sin(t*1.3+g.ph),th0=gl*(1-amp)+(.20+.95*Math.sin(ph))*amp;      /* wing angle from horizontal, radians (up is positive) */
+    var lag=(.9*amp*Math.cos(ph))+(.12*(1-amp));
+    var yaw=1.0+.1*Math.sin(g.ph),pit=.42,cyw=Math.cos(yaw),syw=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit);
+    var bank=-.07*dir*(1-amp*.4)+.03*Math.sin(t*.8+g.fo);
+    var pitchBody=clamp(-vy*.012,-.28,.28)*dir+(.05*Math.sin(ph))*amp;
+    var cb=Math.cos(pitchBody),sb=Math.sin(pitchBody);
+    var pv=function(x,y,z){                    /* model -> screen (css px), plus depth */
+      var xr=x*cb-y*sb,yr=x*sb+y*cb;
+      var x1=xr*cyw+z*syw,z1=-xr*syw+z*cyw,y1=yr*cp-z1*sp,dd=z1*cp+yr*sp;
+      return [x1*dir*U,-y1*U,dd];
+    };
+    var bob=-(.05*amp)*Math.cos(ph)*U;
+    ctx.save();ctx.translate(0,bob);
+    ctx.lineJoin='round';ctx.lineCap='round';
+    var W0='#ffffff',W1='#eef0f5',W2='#d3d9e6',OUT='rgba(138,148,176,.38)';
+    /* a soft cool shadow so the white bird stands out from pale cloud */
+    var sh=ctx.createRadialGradient(0,0,0,0,0,U*.95);sh.addColorStop(0,'rgba(110,122,156,.16)');sh.addColorStop(1,'rgba(110,122,156,0)');
+    ctx.fillStyle=sh;ctx.beginPath();ctx.ellipse(.03*U,.05*U,U*.95,U*.5,0,0,6.2832);ctx.fill();
+    /* wings: planform marched out along the span, bending as it beats (the tip lags the root) */
+    var wingPts=function(sg){
+      var N=26,le=[],te=[],y=DV_SH[1],z=sg*.085,L=.84,thp=th0,r,i;
+      for(i=0;i<=N;i++){
+        r=i/N;var th=th0-lag*r*r*.9-.22*Math.pow(r,1.6)*(th0>0?1:.4);
+        if(i>0){var dr=1/N;y+=dr*L*Math.sin(th);z+=sg*dr*L*Math.cos(th)}
+        var xle=DV_SH[0]+.13-.20*Math.pow(r,1.2),chord=(.50*Math.pow(Math.max(0,1-Math.pow(r,2.7)),.62)+.05)*(1-.06*r),
+            scal=r>.18?.034*Math.pow(Math.abs(Math.sin(Math.PI*r*9)),.7):0,sweep=r>.5?.16*Math.pow((r-.5)/.5,1.5):0;
+        var tw=.16*Math.sin(th);      /* the trailing edge lifts when the wing is raised, drops when it is down */
+        le.push([xle,y,z]);te.push([xle-chord-scal-sweep,y-tw*chord,z]);
+      }
+      return {le:le,te:te};
+    };
+    var wings=[wingPts(1),wingPts(-1)];
+    var ds=[pv(DV_SH[0],DV_SH[1],.085)[2],pv(DV_SH[0],DV_SH[1],-.085)[2]];
+    var order=ds[0]<ds[1]?[0,1]:[1,0];
+    var drawWing=function(wi,far){
+      var w=wings[wi],le=w.le.map(function(p){return pv(p[0],p[1],p[2])}),te=w.te.map(function(p){return pv(p[0],p[1],p[2])}),n=le.length,i;
+      var m=Math.round(n*.45),gx=ctx.createLinearGradient(le[m][0],le[m][1],te[m][0],te[m][1]);
+      gx.addColorStop(0,far?W1:W0);gx.addColorStop(.55,far?W1:'#f3f4f8');gx.addColorStop(1,far?W2:'#cfd6e4');
+      ctx.beginPath();ctx.moveTo(le[0][0],le[0][1]);
+      for(i=1;i<n;i++)ctx.lineTo(le[i][0],le[i][1]);
+      for(i=n-1;i>=0;i--)ctx.lineTo(te[i][0],te[i][1]);
+      ctx.closePath();ctx.fillStyle=gx;ctx.fill();
+      ctx.save();ctx.clip();ctx.strokeStyle='rgba(150,162,190,.22)';ctx.lineWidth=U*.07;ctx.beginPath();for(i=0;i<n;i++){ctx[i?'lineTo':'moveTo'](te[i][0],te[i][1])}ctx.stroke();ctx.restore();
+      ctx.strokeStyle=OUT;ctx.lineWidth=Math.max(.5,U*.012);ctx.stroke();
+      /* feather divisions: curved lines running in from each notch of the trailing edge */
+      ctx.strokeStyle='rgba(130,142,170,.34)';ctx.lineWidth=Math.max(.4,U*.009);
+      for(i=4;i<n-1;i++){
+        if(Math.abs(Math.sin(Math.PI*(i/(n-1))*9))<.3||i%2===0){
+          var q1=[le[i][0]*.3+te[i][0]*.7,le[i][1]*.3+te[i][1]*.7],f0=Math.max(2,i-3),q0=[le[f0][0]*.12+te[f0][0]*.88,le[f0][1]*.12+te[f0][1]*.88];
+          ctx.beginPath();ctx.moveTo(te[i][0],te[i][1]);ctx.quadraticCurveTo(q1[0],q1[1],q0[0],q0[1]);ctx.stroke();
+        }
+      }
+    };
+    drawWing(order[0],true);
+    /* tail */
+    var tspread=.34+.16*(1-amp);
+    ctx.beginPath();var tb1=pv(-.30,0,.045),tb2=pv(-.30,0,-.045);ctx.moveTo(tb1[0],tb1[1]);
+    for(var ti=-3;ti<=3;ti++){var tp=pv(-.70+Math.abs(ti)*.045,-.03-.012*Math.abs(ti),ti*tspread/3);ctx.lineTo(tp[0],tp[1])}
+    ctx.lineTo(tb2[0],tb2[1]);ctx.closePath();
+    var tg=ctx.createLinearGradient(tb1[0],tb1[1],pv(-.70,-.03,0)[0],pv(-.70,-.03,0)[1]);tg.addColorStop(0,W0);tg.addColorStop(1,W2);
+    ctx.fillStyle=tg;ctx.fill();ctx.strokeStyle=OUT;ctx.lineWidth=Math.max(.5,U*.012);ctx.stroke();
+    /* body, head, beak */
+    var bc=pv(0,0,0),be=dvEll(ctx,function(x,y,z){var p=pv(x,y,z);return p},.37,.155,.145);
+    var bg=ctx.createRadialGradient(bc[0]-U*.06,bc[1]-U*.09,0,bc[0],bc[1],U*.34);bg.addColorStop(0,W0);bg.addColorStop(.65,'#f1f3f8');bg.addColorStop(1,W2);
+    ctx.beginPath();ctx.ellipse(bc[0],bc[1],be.rx*U/U,be.ry*U/U,be.ang,0,6.2832);
+    ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle=OUT;ctx.lineWidth=Math.max(.5,U*.012);ctx.stroke();
+    var nk=pv(.30,.05,0),nke=dvEll(ctx,pv,.17,.11,.10);ctx.beginPath();ctx.ellipse(nk[0],nk[1],nke.rx,nke.ry,nke.ang,0,6.2832);ctx.fillStyle=bg;ctx.fill();
+    var hc=pv(.40,.085,0),he=dvEll(ctx,pv,.115,.115,.115),hg=ctx.createRadialGradient(hc[0]-U*.03,hc[1]-U*.03,0,hc[0],hc[1],U*.12);hg.addColorStop(0,W0);hg.addColorStop(1,'#e2e6ef');
+    var b0=pv(.49,.07,0),b1=pv(.585,.055,0);
+    ctx.beginPath();ctx.moveTo(b0[0]-U*.012,b0[1]-U*.02);ctx.lineTo(b1[0],b1[1]);ctx.lineTo(b0[0]-U*.012,b0[1]+U*.02);ctx.closePath();ctx.fillStyle='#c48a62';ctx.fill();
+    ctx.beginPath();ctx.ellipse(hc[0],hc[1],he.rx,he.ry,he.ang,0,6.2832);ctx.fillStyle=hg;ctx.fill();ctx.strokeStyle=OUT;ctx.lineWidth=Math.max(.5,U*.012);ctx.stroke();
+    var ey=pv(.45,.105,.075*(order[1]===0?1:-1));
+    ctx.beginPath();ctx.arc(ey[0],ey[1],Math.max(.7,U*.016),0,6.2832);ctx.fillStyle='#46424a';ctx.fill();
+    drawWing(order[1],false);
+    ctx.restore();
+  }
 
   function drawAngels(dt){
     if(!ctx) return;
@@ -2894,6 +3072,7 @@ var PH=(function(){
         g.Y=clamp(g.by+15*Math.sin(g.t*.63+g.ph)+(g.cl?52:34)*Math.sin(g.t*.083+g.ph2),30,310);
       }else{if(g.cl){if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}g.X=g.res?g.X0:a.X0;g.Y=g.res?g.by:a.y+a.py+a.dy}
       var kk=s*g.sc,px,py;
+      if(g.pY===undefined)g.pY=g.Y;var vyS=dt>0?(g.Y-g.pY)/dt:0;g.pY=g.Y;
       if(curvOn()||Math.abs(pc.pt)>.0005){var am=toScr(g.X,g.Y);px=am[0];py=am[1]}else{px=pc.ax+wrapD(g.X-pc.cx)*s;py=pc.ay+(g.Y-pc.fy)*s}
       var bw=a.w*kk,bh=a.h*kk,vis=isFinite(px)&&isFinite(py)&&px>-bw&&px<W+bw&&py>-bh&&py<H+bh;
       if(!vis){g.off=(g.off||0)+dt;if(g.on){g.on=false;g.el.classList.remove('here','show')}continue}
@@ -2911,6 +3090,7 @@ var PH=(function(){
         ctx.globalCompositeOperation='lighter';ctx.fillStyle=gr;ctx.fillRect(-bw,-bh*1.1,bw*2,bh*2.2);ctx.globalCompositeOperation='source-over';
         g.glow=Math.max(0,g.glow-dt*.75);dirty=true;
       }
+      if(a.dove){drawDove(g,kk,vyS);ctx.restore();continue}
       /* the flap is built at the sprite's own resolution on a scratch canvas, in whole-pixel columns, so no seams show in the translucent wings */
       var oc=g.oc,SL=2,nsl=Math.ceil(a.sw/SL),m0=48,eprev=[],E=[],n2,w0=a.w0||11,w1=a.w1||50;
       if(!oc){oc=g.oc=document.createElement('canvas');oc.width=a.sw+2*m0;oc.height=a.sh+2*m0;g.octx=oc.getContext('2d')}
@@ -3270,7 +3450,7 @@ var PH=(function(){
     gl.uniform2f(U.uPar,par.x,par.y);
     gl.uniform2f(U.uO,pc.ax*DPR,pc.ay*DPR);
     gl.uniform4f(U.uL,pc.cx,pc.fy,s*DPR,v0u);
-    gl.uniform1f(U.uVi,mod(v0u,N));gl.uniform1f(U.uFl,flOK?1:0);gl.uniform1f(U.uPt,tiltOK()?pc.pt:0);
+    gl.uniform1f(U.uVi,mod(v0u,N));gl.uniform1f(U.uFl,flOK?1:0);gl.uniform1f(U.uCp,capOK?1:0);gl.uniform1f(U.uPt,tiltOK()?pc.pt:0);
     gl.uniform3f(U.uWk,Math.sin(wkA)*pc.dk,Math.cos(wkA)*pc.dk,RB);
     if(BL.on&&bprog&&ensureFBO()){
       gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
