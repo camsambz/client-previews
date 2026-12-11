@@ -2291,9 +2291,12 @@ var PH=(function(){
   ATL=ATL.filter(function(a){return a.id!=='D2'});
   /* two doves, cut from the sky above the fountains (small, so their wings beat quickly and wide of the body) */
   var DOVE=[{"id":"VD","vi":2,"X0":3403.5,"dy":-22,"x":339.0,"y":291.0,"w":55.0,"h":32.0,"sx":1506,"sy":0,"sw":110,"sh":64,"px":26.5,"py":11.0,"w0":3,"w1":24,"amp":0.62,"dove":1},{"id":"VC","vi":3,"X0":6042.9,"dy":0,"x":987.5,"y":271.0,"w":50.0,"h":30.0,"sx":1618,"sy":0,"sw":100,"sh":60,"px":28.5,"py":16.0,"w0":3,"w1":24,"amp":0.62,"dove":1}];
+  /* the doves are real ones, cut out of a film of doves in sunbeams: two birds (one faces right, one faces left), each a short loop of its wing beats laid out in one picture (doves.webp, 8 pictures to a row, 300 x 252 each; 'ax','ay' is where the body sits in a picture; 'wide' is the picture with the wings spread widest) */
+  var DV={cw:300,ch:252,cols:8,spr:.36,b:[{start:0,n:18,ax:136.5,ay:166,fps:1/1.5,face:1,wide:8},{start:24,n:20,ax:188,ay:160.6,fps:1/1.667,face:-1,wide:5}]};
+  DOVE.forEach(function(a,i){var oy=a.y+a.py,b=DV.b[i%2];a.bt=i%2;a.w=DV.cw*DV.spr;a.h=DV.ch*DV.spr;a.px=b.ax*DV.spr;a.py=b.ay*DV.spr;a.y=oy-a.py});
   var spawnT=0,N=4, lowMem=(window.innerWidth<=720)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
   var floorOn=false,$c=null,$ang=null,ctx=null,gl=null,prog=null,U={},failed=false,on=false,ready=false;
-  var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,wingC=null,bodyC=null,atlasTried=false;
+  var st=[],nzTex=null,W=0,H=0,DPR=1,DPR2=1,quality=1,atlasImg=null,wingC=null,bodyC=null,atlasTried=false,dvImg=null,dvSh=null,dvFail=false;
   var cur=0,T=0,camK=3.4,dirty=true,tok=0,gotoOn=false,gotoView=-1;
   var pc={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0,pt:0,dk:0}, tg={cx:IMW/2,fy:IMH/2,z:ZMIN,ax:0,ay:0,pt:0,dk:0};   /* dk: how far down a walkway the viewer has walked, in eye heights */
   var vel=0,idle=0,driftV=0,par={x:0,y:0,tx:0},ptr={x:0,y:0,has:false};
@@ -2716,6 +2719,11 @@ var PH=(function(){
   function loadAtlas(){
     if(atlasTried) return;atlasTried=true;
     /* the wings and the rest of each angel are kept as two layers so only the wings flap */
+    loadImg(BASE+'doves.webp?v=1').then(function(im){
+      dvImg=im;
+      try{var c=document.createElement('canvas'),x;c.width=im.naturalWidth||im.width;c.height=im.naturalHeight||im.height;x=c.getContext('2d');x.drawImage(im,0,0);x.globalCompositeOperation='source-in';x.fillStyle='rgb(112,124,164)';x.fillRect(0,0,c.width,c.height);dvSh=c}catch(e){dvSh=null}
+      dirty=true;
+    }).catch(function(){dvFail=true});
     loadImg(BASE+'angels.png?v=3').then(function(im){
       atlasImg=im;dirty=true;
       loadImg(BASE+'angels_w.png?v=3').then(function(mk){
@@ -2775,7 +2783,7 @@ var PH=(function(){
       b.appendChild(mk('span','ph-spark'));
       var ov=fa.cl||fa.res,dv=!!a.dove;
       var g={a:a,el:b,on:false,glow:0,t:n*7.3,X:ov?fa.X0:a.X0,Y:ov?fa.by:a.y+a.py+a.dy,hx:0,hy:0,cl:fa.cl,res:fa.res,al:ov?fa.al:1,
-        vx:ov?fa.vx:(n%2?-1:1)*(dv?44:22+((n*13)%17)*1.2),by:ov?fa.by:a.y+a.py+a.dy,ph:n*1.9,ph2:n*.77,fr:dv?(fa.fr||1.5+((n*7)%5)*.07):.52+((n*7)%5)*.05,fo:n*1.3,sc:ov?fa.sc:(dv?1.2:.86+((n*5)%4)*.07),w:0,h:0};
+        vx:ov?fa.vx:(n%2?-1:1)*(dv?44:22+((n*13)%17)*1.2),by:ov?fa.by:a.y+a.py+a.dy,ph:n*1.9,ph2:n*.77,fr:dv?(fa.fr||1.5+((n*7)%5)*.07):.52+((n*7)%5)*.05,fo:n*1.3,sc:ov?fa.sc:(dv?1.2:.86+((n*5)%4)*.07),dr:.9+((n*7)%5)*.05,w:0,h:0};
       g.X0=g.X;
       g.hx=g.X;g.hy=g.Y;
       b.addEventListener('click',function(){
@@ -3060,6 +3068,20 @@ var PH=(function(){
     ctx.restore();
   }
 
+  function drawDoveS(g,kk,vy){
+    var b=DV.b[g.a.bt||0],S=DV.spr*kk,dir=g.vx<0?-1:1,flip=dir!==b.face,f0,f1,fr=0,p;
+    if(reduce){f0=f1=b.wide}
+    else{p=(((g.t*b.fps*g.dr+g.fo*.37)%1)+1)%1*b.n;f0=Math.floor(p)%b.n;fr=p-Math.floor(p);f1=(f0+1)%b.n}
+    var ang=reduce?0:clamp(dir*vy*.0035,-.28,.28),dw=DV.cw*S,dh=DV.ch*S,ox=-b.ax*S,oy=-b.ay*S,ga=ctx.globalAlpha;
+    function cell(f){var n=b.start+f;return [(n%DV.cols)*DV.cw,Math.floor(n/DV.cols)*DV.ch]}
+    var c0=cell(f0),c1=cell(f1);
+    ctx.rotate(ang);if(flip)ctx.scale(-1,1);
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    /* a faint cool shadow under the bird so it still reads against bright cloud */
+    if(dvSh){ctx.globalAlpha=ga*.2;ctx.drawImage(dvSh,c0[0],c0[1],DV.cw,DV.ch,ox+1.8*kk,oy+2.6*kk,dw,dh)}
+    ctx.globalAlpha=ga;ctx.drawImage(dvImg,c0[0],c0[1],DV.cw,DV.ch,ox,oy,dw,dh);
+    if(fr>.01){ctx.globalAlpha=ga*fr;ctx.drawImage(dvImg,c1[0],c1[1],DV.cw,DV.ch,ox,oy,dw,dh);ctx.globalAlpha=ga}
+  }
   function drawAngels(dt){
     if(!ctx) return;
     var s=sc();
@@ -3090,7 +3112,7 @@ var PH=(function(){
         ctx.globalCompositeOperation='lighter';ctx.fillStyle=gr;ctx.fillRect(-bw,-bh*1.1,bw*2,bh*2.2);ctx.globalCompositeOperation='source-over';
         g.glow=Math.max(0,g.glow-dt*.75);dirty=true;
       }
-      if(a.dove){drawDove(g,kk,vyS);ctx.restore();continue}
+      if(a.dove){if(dvImg)drawDoveS(g,kk,vyS);else if(dvFail)drawDove(g,kk,vyS);ctx.restore();continue}
       /* the flap is built at the sprite's own resolution on a scratch canvas, in whole-pixel columns, so no seams show in the translucent wings */
       var oc=g.oc,SL=2,nsl=Math.ceil(a.sw/SL),m0=48,eprev=[],E=[],n2,w0=a.w0||11,w1=a.w1||50;
       if(!oc){oc=g.oc=document.createElement('canvas');oc.width=a.sw+2*m0;oc.height=a.sh+2*m0;g.octx=oc.getContext('2d')}
