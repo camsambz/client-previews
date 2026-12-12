@@ -2341,7 +2341,7 @@ var PH=(function(){
   'const vec2 IM=vec2('+IMW+'.,724.);\n'+
   'const float HM=438.,NSP=19.;\n'+
   '/* the floor is generated, not photographed: one round platform around the viewer, 19 walkways at equal angles (one per building), rings, and cloud between */\n'+
-  'const float CV='+CV.toFixed(3)+',TAU=6.2831853,FP='+FP.toFixed(3)+',RINGW='+RING+'.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.014,TL=1.1;\n'+
+  'const float CV='+CV.toFixed(3)+',TAU=6.2831853,FP='+FP.toFixed(3)+',RINGW='+RING+'.,THO=.752,RP=4.2,RIM=100.,WW=.55,GE=.014,TL=1.1,DRP=6.,DRT=.14,SEAS=95.;\n'+
   '/* the gold cross inlaid in the platform (units: the height of the eye): long arm along the first walkway, cross bar a little ahead of the viewer */\n'+
   'const float THC=1.08269,CAW=.206,CAZ=.412,CAL=2.147,CBW=1.206,CBZ=.912,CBT=.206,CLW=.017;\n'+
   'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n'+
@@ -2443,6 +2443,17 @@ var PH=(function(){
   '  return textureLod(uCb,vec2((j-CAPHALF+CAPPAD)/CAPWB,v),0.).rgb;\n'+
   '}\n'+
   'float hl(float d,float w){return 1.-smoothstep(w*.5-.5,w*.5+.5,d);}\n'+
+  'vec4 cloudLay(vec2 PP,float scl,float lo,float hi,float fpw,vec2 off,float cont){\n'+
+  '  float lod=clamp(log2(max(fpw*256./scl,1.)),0.,7.);\n'+
+  '  vec2 sq=PP/scl+off*uMot;\n'+
+  '  vec2 wq=vec2(textureLod(uNz,sq*1.7+vec2(.2,.6),lod).x,textureLod(uNz,sq*1.7+vec2(.7,.1),lod).y)-.5;\n'+
+  '  sq+=wq*.07;\n'+
+  '  vec2 sq1=sq+vec2(-.45,.9)*.045;\n'+
+  '  float d0=textureLod(uNz,sq,lod).z*.56+textureLod(uNz,sq*2.7+vec2(.37,.11),lod+.6).x*.28+textureLod(uNz,sq*6.1+vec2(.81,.43),lod+1.4).y*.12+textureLod(uNz,sq*13.+vec2(.15,.66),lod+2.2).z*.04;\n'+
+  '  float d1=textureLod(uNz,sq1,lod).z*.56+textureLod(uNz,sq1*2.7+vec2(.37,.11),lod+.6).x*.28+textureLod(uNz,sq1*6.1+vec2(.81,.43),lod+1.4).y*.12+textureLod(uNz,sq1*13.+vec2(.15,.66),lod+2.2).z*.04;\n'+
+  '  float shd=clamp(.74+(d0-d1)*cont+(d0-.5)*1.1,0.,1.);\n'+
+  '  return vec4(mix(vec3(.80,.80,.87),vec3(1.,.972,.925),shd),smoothstep(lo,hi,d0));\n'+
+  '}\n'+
   'vec3 floorCol(float X,float Y,float yy,float dth,float drr,vec2 fq,float Xw,float yw){\n'+
   '  float th=mod(Xw,RINGW)/FP,t=yw/FP,r=1./t;\n'+
   '  float fw=r*dth,fr=drr;\n'+
@@ -2498,23 +2509,29 @@ var PH=(function(){
   '  float cro=clamp(max(o1,o2)*.92+(1.-smoothstep(-.5,.5,cdd))*.14,0.,1.);\n'+
   '  float rgl=hl(min(abs(r-1.53),abs(r-2.71))/fr,max(1.,.016/fr))*.7;\n'+
   '  mcol=mix(mcol,gc,max(max(max(gold,jt),cro),rgl));\n'+
-  '  /* the photographed cloud, rectified, seen through each opening */\n'+
-  '  float wl=ph-floor(ph),e=asin(min(WW/r,.999))/sec;\n'+
-  '  float fx=clamp((wl-e)/(1.-2.*e),0.,1.);\n'+
-  '  float rin=RP,rout=6.4,bi=0.;\n'+
-  '  if(r>=6.4){float kk=min(floor(log2(r/6.4)),3.);rin=6.4*exp2(kk)*1.07;rout=(kk<3.)?6.4*exp2(kk+1.):RIM;bi=kk+1.;}\n'+
-  '  float yT=FP/rout,yB=FP/rin,fy=clamp((yw-yT)/(yB-yT),0.,1.);\n'+
-  '  vec2 cid=vec2(mod(floor(ph),NSP),bi);\n'+
-  '  float ci=floor(h21(cid*1.3+2.2)*5.99);\n'+
-  '  if(h21(cid+9.1)>.5) fx=1.-fx;\n'+
-  '  vec2 uvp=vec2(.04+.92*fx,.05+.90*fy)+(.022*vec2(sin(uT*.15+fy*3.+cid.x),.35*cos(uT*.10+fx*2.))+.004*vec2(sin(uT*.31+fy*7.),cos(uT*.23+fx*6.)))*uMot;\n'+
-  '  vec2 cuv=(vec2(mod(ci,4.),floor(ci/4.))+clamp(uvp,.02,.98))*vec2(.25,.5);\n'+
-  '  float tx=512.*dth/(sec*max(1.-2.*e,.05)),ty=288.*(FP*fr/(r*r))/max(yB-yT,1.);\n'+
-  '  vec3 pk=textureLod(uPk,cuv,clamp(log2(max(max(tx,ty),1.)),0.,4.)).rgb;\n'+
-  '  float nr=smoothstep(0.,260.,yy);\n'+
-  '  pk=clamp((pk-.58)*1.28+.64,0.,1.);\n'+
-  '  vec3 gap=mix(hzc*1.05,pk*mix(1.,.98,nr),smoothstep(3.,26.,yy));\n'+
-  '  gap*=1.-.12*exp(-max(D,0.)/7.);\n'+
+  '  /* the openings are open air: the walkways and bridges float, and far below them lies a sea of cloud. A bridge is a thin slab, so through each opening you see the front edge of the next one and then straight past it into the drop */\n'+
+  '  float raN=(r<6.4)?6.4:((r<12.8)?12.8:((r<25.6)?25.6:((r<51.2)?51.2:1e6)));\n'+
+  '  float dwl=raN/r-1.;\n'+
+  '  vec3 sea=vec3(.80,.82,.90);\n'+
+  '  float eoc=0.;\n'+
+  '  if(cov<.999){\n'+
+  '  float r2=r*(1.+DRP),r3=r*(1.+DRP*.4);\n'+
+  '  vec2 P2=r2*vec2(sin(th),cos(th)),P3=r3*vec2(sin(th),cos(th));\n'+
+  '  vec4 L1=cloudLay(P2,SEAS,.22,.52,max(drr*(1.+DRP),r2*dth),vec2(uT*.0011,-uT*.0007),2.6);\n'+
+  '  vec4 L2=cloudLay(P3,SEAS*.5,.40,.66,max(drr*(1.+DRP*.4),r3*dth),vec2(uT*.0021,-uT*.0013)+vec2(.31,.57),3.2);\n'+
+  '  vec3 cVoid=vec3(.62,.69,.86);\n'+
+  '  sea=mix(cVoid,L1.rgb,L1.a);\n'+
+  '  sea=mix(sea,L2.rgb*vec3(1.,.985,.96),L2.a*.88);\n'+
+  '  sea*=vec3(.96,.96,.99);\n'+
+  '  eoc=exp(-max(abs(lat)-WW,0.)/.38)*(r>=RP?1.:0.);\n'+
+  '  sea=mix(sea,sea*vec3(.80,.83,.92),eoc*.5);\n'+
+  '  sea=mix(sea,hzc,(1.-smoothstep(10.,170.,yy))*.45);\n'+
+  '  sea=mix(hzc*1.05,sea,smoothstep(3.,34.,yy));\n'+
+  '  }\n'+
+  '  float wv=1.-smoothstep(DRT-.02,DRT,dwl);\n'+
+  '  vec3 wc=mix(vec3(.93,.91,.87),vec3(.60,.62,.70),smoothstep(0.,DRT,dwl));\n'+
+  '  wc=mix(wc,vec3(.93,.74,.36),(1.-smoothstep(0.,.06,dwl))*.55);\n'+
+  '  vec3 gap=mix(sea,wc,wv*smoothstep(3.,14.,yy));\n'+
   '  vec3 col=mix(gap,mcol,cov);\n'+
   '  float haze=.6*(1.-smoothstep(3.,40.,yy));\n'+
   '  return mix(col,hzc,haze);\n'+
@@ -3073,21 +3090,13 @@ var PH=(function(){
     ctx.restore();
   }
 
-  /* a dove flaps in short bursts and glides between them. The glide is a fall under gravity (a parabola: it starts level and drops faster and faster, nose tipping down), and the next burst catches the air, climbs back and settles. The vertical offset is steered by a damped spring, so the bird has weight and never turns on the spot. */
-  var DVG=40,DVW=10,DVZ=.9;
+  /* a dove flaps without a break: no pause with the wings held and no step down. The wing film runs round in a loop at an even beat, and each bird starts at its own point in the beat so a flock is never in step. */
   function dvRnd(g,k){var x=Math.sin((g.fo*12.9898+g.ph*78.233+g.ph2*37.719)*(k+1)+k*4.1)*43758.5453;return x-Math.floor(x)}
   function dvStep(g,b,dt2){
-    var P=1/(b.fps*g.dr),tar,s2,n,h=dt2,acc;
-    if(g.ds===undefined){g.dk=0;g.ds=dvRnd(g,0)<.35?1:0;g.dn=2+Math.floor(dvRnd(g,1)*3);g.dl=.8+dvRnd(g,2)*.5;g.dp=dvRnd(g,3)*(g.ds?g.dl:g.dn*P)*.9;g.yb=0;g.y=0;g.yv=0}
-    g.dp+=dt2;
-    if(g.ds===0){
-      g.dl=g.dn*P;
-      if(g.dp>=g.dl){g.ds=1;g.dp=0;g.dk++;g.dl=.75+dvRnd(g,g.dk*2+2)*.55;g.yb=0}
-    }else if(g.dp>=g.dl){g.ds=0;g.dp=0;g.dk++;g.dn=2+Math.floor(dvRnd(g,g.dk*2+1)*3);g.dl=g.dn*P;g.yb=g.y}
-    if(g.ds===0){s2=clamp(g.dp/g.dl,0,1);tar=Math.max(g.yb,0)*Math.pow(1-s2,2.2)}
-    else tar=.5*DVG*g.dp*g.dp;
-    n=Math.max(1,Math.ceil(dt2/.016));h=dt2/n;
-    while(n--){acc=DVW*DVW*(tar-g.y)-2*DVZ*DVW*g.yv;g.yv+=acc*h;g.y+=g.yv*h}
+    var P=1/(b.fps*g.dr);
+    if(g.ds===undefined){g.ds=0;g.cy=dvRnd(g,3);g.y=0;g.yv=0}
+    g.cy+=dt2/P;if(g.cy>1e6)g.cy%=1;
+    g.y=0;g.yv=0;
   }
   function drawDoveS(g,kk,vy){
     var b=DV.b[g.a.bt||0],S=DV.spr*kk,dir=g.vx<0?-1:1,flip=dir!==b.face,f0,f1,fr=0,yo=0,pv=0,p,s2,e,gl;
@@ -3097,17 +3106,10 @@ var PH=(function(){
       var dt2=clamp(g.t-g.lt,0,.1);g.lt=g.t;
       dvStep(g,b,dt2);
       yo=g.y;pv=g.yv;
-      if(g.ds===0){
-        s2=clamp(g.dp/g.dl,0,1);e=s2+.6*(s2*s2*(3-2*s2)-s2);
-        p=((b.wide+(g.dn*e)%1*b.n)%b.n+b.n)%b.n;
-      }else{
-        /* the wings are set but never frozen: they ease a little and settle back */
-        gl=Math.sin(Math.PI*clamp(g.dp/g.dl,0,1));
-        p=((b.wide+b.gw*gl*gl*.9)%b.n+b.n)%b.n;
-      }
+      p=((b.wide+(g.cy%1)*b.n)%b.n+b.n)%b.n;
       f0=Math.floor(p)%b.n;fr=p-Math.floor(p);f1=(f0+1)%b.n;
     }
-    var ang=reduce?0:clamp(dir*(vy*.0035+pv*kk*.0045),-.34,.34)+(g.ds===1?.02*Math.sin(g.t*1.9+g.ph):0),dw=DV.cw*S,dh=DV.ch*S,ox=-b.ax*S,oy=-b.ay*S,ga=ctx.globalAlpha;
+    var ang=reduce?0:clamp(dir*(vy*.0035+pv*kk*.0045),-.34,.34)+0,dw=DV.cw*S,dh=DV.ch*S,ox=-b.ax*S,oy=-b.ay*S,ga=ctx.globalAlpha;
     function cell(f){var n=b.start+f;return [(n%DV.cols)*DV.cw,Math.floor(n/DV.cols)*DV.ch]}
     var c0=cell(f0),c1=cell(f1);
     ctx.translate(0,yo*kk);ctx.rotate(ang);if(flip)ctx.scale(-1,1);
